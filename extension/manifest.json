@@ -6,6 +6,14 @@
   "minimum_chrome_version": "123",
   "permissions": ["activeTab", "alarms", "clipboardWrite", "idle", "offscreen", "scripting", "storage", "unlimitedStorage"],
   "optional_host_permissions": ["https://*/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["autofill.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": { "default_title": "Keepsake", "default_popup": "app.html?view=popup" },
   "commands": {

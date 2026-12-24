@@ -18,7 +18,7 @@ export const entriesFor = (session: Session, url: string): EntrySummary[] => {
   return results;
 };
 
-const findMatchingData = (session: Session, url: string, id: string): EntryData | undefined => {
+export const findMatchingData = (session: Session, url: string, id: string): EntryData | undefined => {
   if (decode(listOf(isEntrySummary), session.vault.entriesFor(url), "the matching entries").some((entry) => entry.id === id)) {
     return decode(isEntry, session.vault.entry(id), "the entry").data;
   }
@@ -30,7 +30,7 @@ const findMatchingData = (session: Session, url: string, id: string): EntryData 
   return undefined;
 };
 
-const codeToFill = (data: EntryData): string => {
+export const codeToFill = (data: EntryData): string => {
   if (data.otp === "") return "";
   try {
     return codeFor(data.otp).code;

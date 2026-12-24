@@ -60,6 +60,18 @@ await build({
   legalComments: "eof",
   outdir: output,
 });
+if (!isApp) {
+  await build({
+    entryPoints: {
+      autofill: path.join(extension, "src", "content", "autofill.ts"),
+    },
+    bundle: true,
+    format: "iife",
+    target: "chrome123",
+    legalComments: "eof",
+    outdir: output,
+  });
+}
 cpSync(path.join(generated, "keepsake_wasm_bg.wasm"), path.join(output, "keepsake.wasm"));
 for (const file of ["controls.css", "layout.css", "navigation.css", "entry.css"]) cpSync(path.join(extension, "src", "app", file), path.join(output, file));
 cpSync(path.join(extension, "icons"), path.join(output, "icons"), { recursive: true });
@@ -92,6 +104,14 @@ if (isApp) {
     ? {
         host_permissions: ["http://127.0.0.1/*"],
         optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+        content_scripts: [
+          {
+            matches: ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"],
+            js: ["autofill.js"],
+            run_at: "document_idle",
+            all_frames: false,
+          },
+        ],
         content_security_policy: {
           extension_pages:
             "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

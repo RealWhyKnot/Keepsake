@@ -73,7 +73,7 @@ const readState = async (): Promise<VaultState> => {
   return { lock: session === undefined ? "locked" : "open", username, server, ...syncStatus, autoLockMinutes };
 };
 
-const saveOne = async (changed: string): Promise<{ id: string }> => {
+export const saveOne = async (changed: string): Promise<{ id: string }> => {
   const item = decode(isCachedItem, changed, "the saved item");
   await storage.writeItems([item]);
   syncSoon();

@@ -1,9 +1,12 @@
 import { LOCK_ALARM } from "../platform/chrome/background.ts";
+import { isContentEnvelope } from "../shared/content-messages.ts";
 import { isRequestName, type RequestName, requests } from "../shared/messages.ts";
 import { check, isText, shape } from "../shared/shape.ts";
 import { clearClipboard, clearClipboardLater, isClearAlarm } from "./clipboard.ts";
+import { handleContentMessage, isWebTopFrame } from "./content-handlers.ts";
 import { activePage, entriesFor, fillEntry } from "./fill.ts";
 import { answer } from "./handlers.ts";
+import { clearTabPendingSave } from "./pending-saves.ts";
 import { lock, requireSession } from "./session.ts";
 import { syncNow } from "./sync.ts";
 
@@ -45,16 +48,33 @@ void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).
 });
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
-  if (!isOwnPage(sender) || !isEnvelope(message) || !isRequestName(message.name)) return false;
-  respondToPage(message.name, message).then(
-    (value) => {
-      respond({ value: value ?? null });
-    },
-    (error: unknown) => {
-      respond({ problem: error instanceof Error ? error.message : String(error) });
-    }
-  );
-  return true;
+  if (isOwnPage(sender) && isEnvelope(message) && isRequestName(message.name)) {
+    respondToPage(message.name, message).then(
+      (value) => {
+        respond({ value: value ?? null });
+      },
+      (error: unknown) => {
+        respond({ problem: error instanceof Error ? error.message : String(error) });
+      }
+    );
+    return true;
+  }
+  if (isWebTopFrame(sender) && isContentEnvelope(message)) {
+    handleContentMessage(message.content, message, sender).then(
+      (value) => {
+        respond({ value: value ?? null });
+      },
+      (error: unknown) => {
+        respond({ problem: error instanceof Error ? error.message : String(error) });
+      }
+    );
+    return true;
+  }
+  return false;
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  clearTabPendingSave(tabId);
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {

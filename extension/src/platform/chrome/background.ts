@@ -1,10 +1,12 @@
 import { clearClipboardIfPending } from "../../background/clipboard.ts";
+import { clearPendingSaves } from "../../background/pending-saves.ts";
 
 export const LOCK_ALARM = "lock";
 
 export const scheduleLock = (when: number, _lock: () => Promise<void>): Promise<void> => chrome.alarms.create(LOCK_ALARM, { when });
 
 export const onLocked = async (): Promise<void> => {
+  clearPendingSaves();
   await chrome.alarms.clear(LOCK_ALARM);
   await clearClipboardIfPending();
 };
