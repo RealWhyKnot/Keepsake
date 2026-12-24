@@ -2,7 +2,27 @@
 
 ## Unreleased
 
-_No notable changes yet._
+### Added
+
+- Add Firefox extension build and release CI (4de4f34)
+- Add Windows Hello unlock and auto-type (d042d9a)
+- Add WebAuthn passkeys and KDBX interop (ef0564d)
+- Add inline autofill and save login prompt (a3d17fc)
+- Add KeePass WebDAV and Android SAF access (0cd23bc)
+- Add encrypted shared vaults (430fcbb)
+- Add chunked encrypted attachments (04d22e8)
+- Add server password change and vault key rotation (9bcfb05)
+
+### Changed
+
+- Split server sharing and webdav modules (eab531e)
+
+### Fixed
+
+- Cap bridge payloads and check auth routes (169857f)
+- Require state tag and check formaction (bc9e954)
+- Reject revoked sessions cleanly (bb17eb8)
+- Expand shared suffix matching (66eb728)
 
 ---
 
