@@ -19,7 +19,7 @@ pub use header::{
     verify_header, verify_local_state_tag,
 };
 pub use kdbx::{ImportReport, export_kdbx, import_kdbx};
-pub use matching::is_same_site;
+pub use matching::{is_public_suffix, is_same_site};
 pub use secrets::{
     LONGEST_PASSWORD, SHORTEST_PASSWORD, SecretKey, check_master_password, check_new_passwords,
 };
