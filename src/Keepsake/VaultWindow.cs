@@ -112,26 +112,26 @@ internal sealed class VaultWindow : Form
         Activate();
     }
 
-    protected override void OnHandleCreated(EventArgs e)
+    protected override void OnHandleCreated(EventArgs eventArgs)
     {
-        base.OnHandleCreated(e);
+        base.OnHandleCreated(eventArgs);
         if (!_allowLoopback)
         {
             _hotkeyRegistered = AutoType.RegisterGlobalHotkey(Handle);
         }
     }
 
-    protected override void WndProc(ref Message m)
+    protected override void WndProc(ref Message message)
     {
-        if (m.Msg == WmActivate)
+        if (message.Msg == WmActivate)
         {
-            int state = (int)(m.WParam.ToInt64() & 0xFFFF);
-            if (state != 0 && m.LParam != 0 && m.LParam != Handle)
+            int state = (int)(message.WParam.ToInt64() & 0xFFFF);
+            if (state != 0 && message.LParam != 0 && message.LParam != Handle)
             {
-                LastExternalWindow = m.LParam;
+                LastExternalWindow = message.LParam;
             }
         }
-        else if (m.Msg == WmHotkey && m.WParam == AutoType.HotkeyId)
+        else if (message.Msg == WmHotkey && message.WParam == AutoType.HotkeyId)
         {
             nint active = AutoType.CurrentForegroundWindow();
             if (active != 0 && active != Handle)
@@ -145,7 +145,7 @@ internal sealed class VaultWindow : Form
             }
         }
 
-        base.WndProc(ref m);
+        base.WndProc(ref message);
     }
 
     private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs eventArgs)

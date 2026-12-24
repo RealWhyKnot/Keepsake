@@ -76,7 +76,7 @@ internal sealed class ServerConnection : IDisposable
         }
 
         string query = path[(queryIndex + 1)..];
-        return query.Length <= 48 && query.All(c => char.IsAsciiDigit(c) || c is 's' or 't' or 'a' or 'r' or 'c' or 'o' or 'u' or 'n' or '=' or '&');
+        return query.Length <= 48 && query.All(ch => char.IsAsciiDigit(ch) || ch is 's' or 't' or 'a' or 'r' or 'c' or 'o' or 'u' or 'n' or '=' or '&');
     }
 
     private static bool IsUserKeysGet(string path)

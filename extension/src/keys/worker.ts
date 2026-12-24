@@ -187,15 +187,7 @@ const handlers: JobHandlers = {
     const { key: currentKey } = findUnlocked(headers, currentMasterPassword, currentSecretKey);
     currentKey.fill(0);
     checkNewPasswords(nextServerPassword, newMasterPassword);
-    const passwordChange = await finishPasswordProof(
-      username,
-      currentServerPassword,
-      currentSecretKey,
-      nextServerPassword,
-      newSecretKey,
-      sessionId,
-      true
-    );
+    const passwordChange = await finishPasswordProof(username, currentServerPassword, currentSecretKey, nextServerPassword, newSecretKey, sessionId, true);
     const rotated = rotateVault(contents, newMasterPassword, newSecretKey);
     const keyCopy = [...rotated.key];
     rotated.key.fill(0);

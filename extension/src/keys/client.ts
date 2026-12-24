@@ -46,11 +46,7 @@ const waitForReply = (worker: Worker, name: JobName, input: unknown, signal: Abo
     worker.postMessage({ name, input });
   });
 
-export const runKeyJob = async <Name extends JobName>(
-  name: Name,
-  input: JobInputs[Name],
-  onStep?: StepHandler
-): Promise<JobOutputs[Name]> => {
+export const runKeyJob = async <Name extends JobName>(name: Name, input: JobInputs[Name], onStep?: StepHandler): Promise<JobOutputs[Name]> => {
   const worker = keyWorker();
   const done = new AbortController();
   const timer = setTimeout(() => done.abort(new DOMException("Timed out", "TimeoutError")), 300_000);

@@ -142,7 +142,29 @@ internal sealed class DesktopBridge : IDisposable
                 throw new InvalidDataException("Device request too large.");
             }
 
-            await RunActionAsync(id, action, call);
+            if (string.Equals(action, "cancel", StringComparison.Ordinal))
+            {
+                if (_pending.TryGetValue(id, out CancellationTokenSource? running))
+                {
+                    await running.CancelAsync();
+                }
+
+                return;
+            }
+
+            int seconds = action switch
+            {
+                "save" => 300,
+                "enableHello" or "unlockHello" => 60,
+                _ => 30,
+            };
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+            if (_pending.Count >= 32 || !_pending.TryAdd(id, deadline))
+            {
+                throw new InvalidOperationException("Too many device requests.");
+            }
+
+            await RunActionAsync(id, action, call, deadline.Token);
         }
         catch (Exception error) when (error is JsonException or ArgumentException or InvalidDataException or IOException or
             HttpRequestException or OperationCanceledException or UnauthorizedAccessException or COMException or InvalidOperationException or CryptographicException)
@@ -151,28 +173,12 @@ internal sealed class DesktopBridge : IDisposable
         }
     }
 
-    private async Task RunActionAsync(Guid id, string action, JsonElement call)
+    private async Task RunActionAsync(Guid id, string action, JsonElement call, CancellationToken cancellationToken)
     {
-        if (string.Equals(action, "cancel", StringComparison.Ordinal))
-        {
-            if (_pending.TryGetValue(id, out CancellationTokenSource? running))
-            {
-                await running.CancelAsync();
-            }
-
-            return;
-        }
-
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(string.Equals(action, "save", StringComparison.Ordinal) ? 300 : 30));
-        if (_pending.Count >= 32 || !_pending.TryAdd(id, deadline))
-        {
-            throw new InvalidOperationException("Too many device requests.");
-        }
-
         try
         {
-            object? value = await DispatchAsync(action, call, deadline.Token);
-            if (!deadline.IsCancellationRequested)
+            object? value = await DispatchAsync(action, call, cancellationToken);
+            if (!cancellationToken.IsCancellationRequested)
             {
                 Reply(new { id, value });
             }

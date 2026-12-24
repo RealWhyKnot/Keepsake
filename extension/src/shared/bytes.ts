@@ -16,8 +16,7 @@ export const base64ToBytes = (text: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
-export const bytesToBase64Url = (bytes: Uint8Array): string =>
-  bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+export const bytesToBase64Url = (bytes: Uint8Array): string => bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 
 export const base64UrlToBytes = (text: string): Uint8Array<ArrayBuffer> => {
   const normalized = text.replaceAll("-", "+").replaceAll("_", "/");

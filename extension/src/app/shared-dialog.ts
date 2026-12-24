@@ -47,11 +47,7 @@ const memberRow = (
   return element("li", {}, element("span", {}, member.username, detail), actions);
 };
 
-export const openManageSharedVault = (
-  initialVault: SharedVaultInfo,
-  currentUsername: string,
-  changed: () => Promise<void>
-): void => {
+export const openManageSharedVault = (initialVault: SharedVaultInfo, currentUsername: string, changed: () => Promise<void>): void => {
   let vault = initialVault;
   const memberList = element("ul", { class: "devices" });
   const selfSlot = element("p", { class: "muted" });
@@ -130,9 +126,7 @@ export const openManageSharedVault = (
   const leave = textButton(
     leaveLabel,
     async () => {
-      const detail = isSoleOwner
-        ? "Deletes this shared vault and its items for every member."
-        : "Removes your access to this shared vault.";
+      const detail = isSoleOwner ? "Deletes this shared vault and its items for every member." : "Removes your access to this shared vault.";
       if (!(await confirmChoice(`${leaveLabel}?`, detail, leaveLabel)) || !dialog.open) return;
       dialog.close();
       await ask("leaveSharedVault", { vaultId: vault.id });

@@ -251,9 +251,9 @@ pub fn open_shared_vault_name(
     String::from_utf8(plain.to_vec()).or(Err(CoreError::TamperedHeader))
 }
 
-pub fn rotate_shared_contents<'a>(
+pub fn rotate_shared_contents<'vault>(
     vault_id: VaultId,
-    contents: impl IntoIterator<Item = (ItemId, &'a Content)>,
+    contents: impl IntoIterator<Item = (ItemId, &'vault Content)>,
 ) -> Result<(VaultKey, Vec<ItemPush>, Vec<CachedItem>), CoreError> {
     let key = new_shared_vault_key();
     let mut pushes = Vec::new();
@@ -291,15 +291,15 @@ fn shared_name_context(vault_id: VaultId, epoch: u64) -> Vec<u8> {
     )
 }
 
-struct EnvelopeSpec<'a> {
+struct EnvelopeSpec<'spec> {
     vault_id: VaultId,
     epoch: u64,
-    sender_username: &'a str,
-    recipient_username: &'a str,
+    sender_username: &'spec str,
+    recipient_username: &'spec str,
     role: SharedRole,
-    ephemeral_public: &'a [u8; 32],
-    sender_signing: &'a [u8; 32],
-    recipient_exchange: &'a [u8; 32],
+    ephemeral_public: &'spec [u8; 32],
+    sender_signing: &'spec [u8; 32],
+    recipient_exchange: &'spec [u8; 32],
 }
 
 fn envelope_wrap_key(

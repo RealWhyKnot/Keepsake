@@ -8,13 +8,7 @@ import {
   SharingKey,
   userFingerprint,
 } from "../generated/keepsake_wasm.js";
-import {
-  isCachedItem,
-  isSharedRole,
-  type SharedRole,
-  type SharedVaultInfo,
-  type UserKeyInfo,
-} from "../shared/models.ts";
+import { isCachedItem, isSharedRole, type SharedRole, type SharedVaultInfo, type UserKeyInfo } from "../shared/models.ts";
 import { ServerError } from "../shared/server.ts";
 import { decode, isCount, isText, listOf, shape } from "../shared/shape.ts";
 import type { Session } from "./session.ts";
@@ -223,9 +217,7 @@ export const createSharedVault = async (session: Session, name: string): Promise
       exchangePublic: identity.exchangePublic,
       signingPublic: identity.signingPublic,
     });
-    const envelope: unknown = JSON.parse(
-      identity.sealEnvelope(session.account.username, vaultId, 1n, key, selfKeys, "owner")
-    );
+    const envelope: unknown = JSON.parse(identity.sealEnvelope(session.account.username, vaultId, 1n, key, selfKeys, "owner"));
     await callSigned(session, {
       method: "POST",
       path: "/api/v1/shared-vaults",
@@ -238,12 +230,7 @@ export const createSharedVault = async (session: Session, name: string): Promise
   }
 };
 
-export const addSharedMember = async (
-  session: Session,
-  vaultId: string,
-  username: string,
-  role: SharedRole
-): Promise<void> => {
+export const addSharedMember = async (session: Session, vaultId: string, username: string, role: SharedRole): Promise<void> => {
   const target = session.shared.require(vaultId);
   if (target.role !== "owner") throw new Error("Only an owner can add members.");
   const identity = await ensureSharingKey(session);
@@ -270,11 +257,7 @@ export const addSharedMember = async (
   await syncSharedVaults(session);
 };
 
-export const removeSharedMember = async (
-  session: Session,
-  vaultId: string,
-  usernameToRemove: string
-): Promise<void> => {
+export const removeSharedMember = async (session: Session, vaultId: string, usernameToRemove: string): Promise<void> => {
   const target = session.shared.require(vaultId);
   if (target.role !== "owner") throw new Error("Only an owner can remove members.");
   const clean = usernameToRemove.trim().toLowerCase();

@@ -62,11 +62,11 @@ pub struct AssertedPasskey {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ClientData<'a> {
+struct ClientData<'data> {
     #[serde(rename = "type")]
-    kind: &'a str,
+    kind: &'data str,
     challenge: String,
-    origin: &'a str,
+    origin: &'data str,
     cross_origin: bool,
 }
 
@@ -179,7 +179,7 @@ fn cbor_text(text: &str, out: &mut Vec<u8>) {
     out.extend_from_slice(text.as_bytes());
 }
 
-fn encode_cose_p256_key(secret: &SecretKey) -> Result<Vec<u8>, CoreError> {
+fn encode_ec2_p256_key(secret: &SecretKey) -> Result<Vec<u8>, CoreError> {
     let point = secret.public_key().to_encoded_point(false);
     let x = point
         .x()
@@ -240,20 +240,20 @@ pub fn create_passkey(request: &CreatePasskeyRequest) -> Result<CreatedPasskey, 
         .public_key()
         .to_public_key_der()
         .map_err(|error| passkey_err(error.to_string()))?;
-    let cose_key = encode_cose_p256_key(&secret)?;
+    let encoded_key = encode_ec2_p256_key(&secret)?;
     let credential_id = random_bytes::<CREDENTIAL_ID_BYTES>().to_vec();
     let cred_len =
         u16::try_from(credential_id.len()).map_err(|error| passkey_err(error.to_string()))?;
 
     let rp_hash = Sha256::digest(rp_id.as_bytes());
-    let mut auth_data = Vec::with_capacity(37 + 18 + credential_id.len() + cose_key.len());
+    let mut auth_data = Vec::with_capacity(37 + 18 + credential_id.len() + encoded_key.len());
     auth_data.extend_from_slice(rp_hash.as_slice());
     auth_data.push(FLAG_CREATE);
     auth_data.extend_from_slice(&0u32.to_be_bytes());
     auth_data.extend_from_slice(&KEEPSAKE_AAGUID);
     auth_data.extend_from_slice(&cred_len.to_be_bytes());
     auth_data.extend_from_slice(&credential_id);
-    auth_data.extend_from_slice(&cose_key);
+    auth_data.extend_from_slice(&encoded_key);
 
     let attestation_object = encode_attestation_object(&auth_data);
     let client_data_json = build_client_data("webauthn.create", &request.challenge.0, &origin)?;

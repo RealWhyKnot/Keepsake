@@ -407,8 +407,8 @@ pub struct RotatedVault {
     pub cached: Vec<CachedItem>,
 }
 
-pub fn rotate_contents<'a>(
-    contents: impl IntoIterator<Item = (ItemId, &'a Content)>,
+pub fn rotate_contents<'vault>(
+    contents: impl IntoIterator<Item = (ItemId, &'vault Content)>,
     new_master_password: &str,
     new_secret_key: &SecretKey,
     strength: KdfStrength,

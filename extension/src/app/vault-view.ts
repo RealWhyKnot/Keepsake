@@ -376,7 +376,7 @@ export class VaultView {
       return;
     }
     await focusHostWindow?.();
-    tell(matches.length === 0 ? "No matching entry for that window" : "Multiple matches — pick an entry to auto-type");
+    tell(matches.length === 0 ? "No matching entry for that window" : "Multiple matches: pick an entry to auto-type");
   }
 
   async #canLeave(): Promise<boolean> {
