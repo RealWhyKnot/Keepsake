@@ -39,6 +39,9 @@ internal sealed class ServerConnection : IDisposable
         path.StartsWith(Devices, StringComparison.Ordinal) && path.Length == Devices.Length + 32 &&
         path[Devices.Length..].All(char.IsAsciiHexDigitLower);
 
+    private static bool IsPublicAuthRoute(HttpMethod method, string path) =>
+        method == HttpMethod.Post && path is "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish";
+
     private static HttpMethod MethodFor(string method, string path) => (method, path) switch
     {
         ("POST", "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish") => HttpMethod.Post,
@@ -70,7 +73,7 @@ internal sealed class ServerConnection : IDisposable
         string path = call.Text("path", 128);
         HttpMethod method = MethodFor(call.Text("method", 6), path);
         using var request = new HttpRequestMessage(method, new Uri(origin, path));
-        if (method != HttpMethod.Post)
+        if (!IsPublicAuthRoute(method, path))
         {
             string signature = call.Text("authorization", 256);
             if (!signature.StartsWith("Keepsake ", StringComparison.Ordinal) || signature.Any(char.IsControl))

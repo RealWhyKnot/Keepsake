@@ -71,6 +71,9 @@ final class Bridge implements AutoCloseable {
             JSONObject call = new JSONObject(message);
             id = text(call, "id", 36);
             String action = text(call, "action", 32);
+            if (!action.equals("save") && message.length() > 12 * 1024 * 1024) {
+                throw new IllegalArgumentException("Device request too large");
+            }
             switch (action) {
                 case "request", "protect", "unprotect", "forget" -> {
                     run(id, action, call);

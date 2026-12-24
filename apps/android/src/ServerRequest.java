@@ -31,6 +31,10 @@ final class ServerRequest {
         return uri;
     }
 
+    private static boolean isPublicAuthRoute(String method, String path) {
+        return method.equals("POST") && path.matches("/api/v1/(login|register)/(start|finish)");
+    }
+
     private static boolean allowed(String method, String path) {
         return switch (method) {
             case "POST" -> path.matches("/api/v1/(login|register)/(start|finish)");
@@ -72,7 +76,7 @@ final class ServerRequest {
             connection.setRequestMethod(method);
             connection.setConnectTimeout(10_000);
             connection.setReadTimeout(30_000);
-            if (!method.equals("POST")) {
+            if (!isPublicAuthRoute(method, path)) {
                 String authorization = Bridge.text(call, "authorization", 256);
                 if (!authorization.matches("Keepsake [A-Za-z0-9._=-]+")) throw new IllegalArgumentException("Invalid signature");
                 connection.setRequestProperty("Authorization", authorization);
