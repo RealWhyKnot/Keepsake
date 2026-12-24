@@ -1,12 +1,19 @@
 use serde::{Deserialize, Serialize};
 
 use crate::bytes::Blob;
-use crate::id::{ItemId, LoginId, SessionId, VaultId};
+use crate::id::{AttachmentId, ItemId, LoginId, SessionId, VaultId};
 
 pub const LARGEST_ITEM_BYTES: usize = 1_048_576;
 pub const LARGEST_PAGE_ITEMS: usize = 200;
 pub const LARGEST_PAGE_BYTES: usize = 4_194_304;
 pub const LARGEST_REQUEST_BYTES: usize = 8_388_608;
+pub const ATTACHMENT_CHUNK_PLAIN_BYTES: usize = 65_536;
+pub const ATTACHMENT_CHUNK_OVERHEAD_BYTES: usize = 40;
+pub const ATTACHMENT_CHUNK_CIPHER_BYTES: usize =
+    ATTACHMENT_CHUNK_PLAIN_BYTES + ATTACHMENT_CHUNK_OVERHEAD_BYTES;
+pub const LARGEST_ATTACHMENT_BYTES: u64 = 52_428_800;
+pub const MOST_ATTACHMENT_BYTES_PER_VAULT: u64 = 1_073_741_824;
+pub const LARGEST_UPLOAD_CHUNKS: usize = 32;
 pub const LONGEST_DEVICE_NAME: usize = 64;
 pub const VAULT_HEADER_SALT_BYTES: usize = 32;
 pub const VAULT_HEADER_WRAPPED_KEY_BYTES: usize = 72;
@@ -205,6 +212,29 @@ pub struct RotateVaultRequest {
 pub struct RotateVaultResponse {
     pub latest_seq: u64,
     pub header_rev: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentChunk {
+    pub index: u32,
+    pub data: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadAttachmentChunksRequest {
+    pub chunks: Vec<AttachmentChunk>,
+    pub complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentChunksResponse {
+    pub id: AttachmentId,
+    pub total_chunks: u32,
+    pub byte_len: u64,
+    pub chunks: Vec<AttachmentChunk>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

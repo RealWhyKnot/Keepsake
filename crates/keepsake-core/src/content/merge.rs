@@ -55,10 +55,10 @@ pub fn merge(base: Option<&Content>, local: &Content, remote: &Content) -> Conte
     match (local, remote) {
         (Content::Entry(local), Content::Entry(remote)) => {
             let base = match base {
-                Some(Content::Entry(entry)) => Some(entry),
+                Some(Content::Entry(entry)) => Some(entry.as_ref()),
                 Some(Content::Group(_) | Content::Deleted { .. }) | None => None,
             };
-            Content::Entry(merge_entries(base, local, remote))
+            Content::Entry(Box::new(merge_entries(base, local, remote)))
         }
         (Content::Group(local), Content::Group(remote)) => {
             let base = match base {
@@ -114,6 +114,11 @@ fn merge_entries(base: Option<&Entry>, local: &Entry, remote: &Entry) -> Entry {
             old.map(|data| &data.custom),
             &local.data.custom,
             &remote.data.custom,
+        ),
+        attachments: merging.pick(
+            old.map(|data| &data.attachments),
+            &local.data.attachments,
+            &remote.data.attachments,
         ),
     };
     let mut history = [local.history.as_slice(), remote.history.as_slice()].concat();

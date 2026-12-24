@@ -7,6 +7,7 @@ import {
   Clock3,
   Copy,
   createElement,
+  Download,
   Ellipsis,
   ExternalLink,
   Eye,
@@ -21,6 +22,7 @@ import {
   LayoutGrid,
   LockKeyhole,
   Maximize2,
+  Paperclip,
   Pencil,
   Plus,
   RefreshCw,
@@ -31,6 +33,7 @@ import {
   Tag,
   Trash2,
   UserRound,
+  Users,
   X as Close,
 } from "lucide";
 
@@ -67,6 +70,9 @@ const ICONS = {
   sort: ArrowUpDown,
   down: ChevronDown,
   external: ExternalLink,
+  paperclip: Paperclip,
+  download: Download,
+  shared: Users,
 };
 
 export type IconName = keyof typeof ICONS;

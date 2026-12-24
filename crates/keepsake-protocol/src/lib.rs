@@ -8,7 +8,7 @@ pub mod wire;
 
 pub use bytes::Blob;
 pub use framing::framed;
-pub use id::{IdError, ItemId, LoginId, SessionId, VaultId};
+pub use id::{AttachmentId, IdError, ItemId, LoginId, SessionId, VaultId};
 pub use random::{OsRandom, random_bytes};
 pub use signing::{
     AUTHORIZATION_SCHEME, DeviceKey, PUBLIC_KEY_BYTES, RequestNonce, RequestParts, SignatureError,

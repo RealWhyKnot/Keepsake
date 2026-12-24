@@ -64,7 +64,7 @@ pub fn import_kdbx(
         }
         report.skipped_attachments += entry.attachments().count();
         let content = imported_entry(&entry, ids.get(&parent).copied(), now_ms);
-        items.push((ItemId::random(), Content::Entry(content)));
+        items.push((ItemId::random(), Content::Entry(Box::new(content))));
         report.entries += 1;
     }
     Ok((items, report))
@@ -156,5 +156,6 @@ fn imported_data(entry: &FileEntry) -> EntryData {
         otp: text(fields::OTP),
         tags: entry.tags.clone(),
         custom,
+        attachments: Vec::new(),
     }
 }

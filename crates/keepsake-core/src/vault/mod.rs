@@ -175,7 +175,7 @@ impl Vault {
                 return Err(CoreError::MissingItem);
             }
         };
-        self.draft(id, Content::Entry(entry))
+        self.draft(id, Content::Entry(Box::new(entry)))
     }
 
     pub fn save_group(

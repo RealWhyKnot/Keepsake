@@ -52,16 +52,27 @@ internal static class DeviceData
         }
     }
 
+    private static string SafeFileName(string raw)
+    {
+        string trimmed = raw.Trim();
+        return trimmed.Length is 0 or > 128 || trimmed is "." or ".." ||
+            trimmed.Contains("..", StringComparison.Ordinal) ||
+            trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            trimmed.Any(char.IsControl)
+            ? throw new InvalidDataException("Invalid file name.")
+            : trimmed;
+    }
+
     internal static async Task SaveAsync(IWin32Window owner, JsonElement call, CancellationToken cancellationToken)
     {
-        string name = call.Text("name", 64);
+        string name = SafeFileName(call.Text("name", 128));
         string filter = name switch
         {
             "keepsake.kdbx" => "KeePass database (*.kdbx)|*.kdbx",
             "keepsake-recovery-sheet.txt" => "Recovery sheet (*.txt)|*.txt",
-            _ => throw new InvalidDataException("Unknown file type."),
+            _ => "All files (*.*)|*.*",
         };
-        using var dialog = new SaveFileDialog { FileName = name, Filter = filter, AddExtension = true, RestoreDirectory = true };
+        using var dialog = new SaveFileDialog { FileName = name, Filter = filter, AddExtension = name.Contains('.', StringComparison.Ordinal), RestoreDirectory = true };
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
         if (dialog.ShowDialog(owner) != DialogResult.OK)

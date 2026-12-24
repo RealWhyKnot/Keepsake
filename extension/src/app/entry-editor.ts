@@ -1,6 +1,7 @@
-import type { Entry, EntryData } from "../shared/models.ts";
+import { bytesToBase64, formatBytes } from "../shared/bytes.ts";
+import type { AttachmentMeta, Entry, EntryData } from "../shared/models.ts";
 import { ask } from "./api.ts";
-import { element, field, form, iconButton, secretField, textButton } from "./dom.ts";
+import { element, field, form, iconButton, report, secretField, textButton } from "./dom.ts";
 import type { PlacedGroup } from "./group-tree.ts";
 import { icon } from "./icons.ts";
 import { generator } from "./generator.ts";
@@ -16,7 +17,45 @@ type EditorOptions = {
   cancel: () => Promise<void>;
 };
 
-const EMPTY: EntryData = { title: "", username: "", password: "", urls: [], notes: "", otp: "", tags: [], custom: [] };
+const EMPTY: EntryData = { title: "", username: "", password: "", urls: [], notes: "", otp: "", tags: [], custom: [], attachments: [] };
+const CHUNK_SIZE = 65_536;
+const CHUNKS_PER_BATCH = 16;
+const MAX_ATTACHMENT_BYTES = 52_428_800;
+
+const uploadFile = async (file: File): Promise<AttachmentMeta> => {
+  if (file.size > MAX_ATTACHMENT_BYTES) throw new Error("Attachments can be at most 50 MB.");
+  const { id, key } = await ask("prepareAttachment");
+  try {
+    const batchBytes = CHUNK_SIZE * CHUNKS_PER_BATCH;
+    if (file.size === 0) {
+      await ask("uploadAttachmentBatch", { id, key, startIndex: 0, isFinal: true, dataBase64: "" });
+    } else {
+      let startIndex = 0;
+      for (let offset = 0; offset < file.size; offset += batchBytes) {
+        const end = Math.min(offset + batchBytes, file.size);
+        const bytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+        const isFinal = end >= file.size;
+        const dataBase64 = bytesToBase64(bytes);
+        bytes.fill(0);
+        await ask("uploadAttachmentBatch", { id, key, startIndex, isFinal, dataBase64 });
+        startIndex += Math.ceil((end - offset) / CHUNK_SIZE);
+      }
+    }
+    return {
+      id,
+      name: file.name || "attachment",
+      mime: file.type || "application/octet-stream",
+      size: file.size,
+      chunkSize: CHUNK_SIZE,
+      key,
+    };
+  } catch (error) {
+    await ask("deleteAttachment", { id }).catch((cleanupError: unknown) => {
+      console.warn("cleaning up unfinished attachment failed", cleanupError);
+    });
+    throw error;
+  }
+};
 
 const splitText = (text: string, separator: string): string[] =>
   text
@@ -106,6 +145,57 @@ export const entryEditor = (options: EditorOptions) => {
     customList.append(added.node);
   });
 
+  const attachments: AttachmentMeta[] = [...data.attachments];
+  const addedAttachmentIds = new Set<string>();
+  const removedAttachmentIds = new Set<string>();
+  const attachmentList = element("ul", { class: "devices" });
+  const renderAttachments = (): void => {
+    attachmentList.replaceChildren(
+      ...attachments.map((item) =>
+        element(
+          "li",
+          {},
+          element("span", {}, item.name, element("small", {}, formatBytes(item.size))),
+          iconButton("remove", `Remove ${item.name}`, () => {
+            const index = attachments.findIndex((candidate) => candidate.id === item.id);
+            if (index >= 0) attachments.splice(index, 1);
+            if (addedAttachmentIds.has(item.id)) {
+              addedAttachmentIds.delete(item.id);
+              ask("deleteAttachment", { id: item.id }).catch(report);
+            } else {
+              removedAttachmentIds.add(item.id);
+            }
+            renderAttachments();
+          })
+        )
+      )
+    );
+  };
+  renderAttachments();
+  const filePicker = element("input", { type: "file", hidden: true });
+  const attachButton = textButton("Attach file", () => filePicker.click());
+  attachButton.prepend(icon("paperclip"));
+  filePicker.addEventListener("change", () => {
+    const chosen = filePicker.files?.[0];
+    filePicker.value = "";
+    if (chosen === undefined) return;
+    attachButton.disabled = true;
+    uploadFile(chosen)
+      .then((meta) => {
+        if (!editor.isConnected) {
+          ask("deleteAttachment", { id: meta.id }).catch(report);
+          return;
+        }
+        attachments.push(meta);
+        addedAttachmentIds.add(meta.id);
+        renderAttachments();
+      })
+      .catch(report)
+      .finally(() => {
+        attachButton.disabled = false;
+      });
+  });
+
   addCustom.prepend(icon("plus"));
   const read = (): EntryData => ({
     title: title.value.trim(),
@@ -116,6 +206,7 @@ export const entryEditor = (options: EditorOptions) => {
     otp: otp.value.trim(),
     tags: splitText(tags.value, ","),
     custom: customs.flatMap(({ read }) => read()),
+    attachments: [...attachments],
   });
   const snapshot = (): string => JSON.stringify([read(), group.value]);
   const original = snapshot();
@@ -131,6 +222,11 @@ export const entryEditor = (options: EditorOptions) => {
       if (edited.otp !== "") await ask("code", { setup: edited.otp });
       if (!editor.isConnected) return;
       const { id } = await ask("saveEntry", { id: options.id, data: edited, group: group.value === "" ? null : group.value });
+      addedAttachmentIds.clear();
+      for (const removedId of removedAttachmentIds) {
+        ask("deleteAttachment", { id: removedId }).catch(report);
+      }
+      removedAttachmentIds.clear();
       await options.saved(id);
     } finally {
       fields.inert = false;
@@ -138,10 +234,11 @@ export const entryEditor = (options: EditorOptions) => {
   };
   const more = element(
     "details",
-    { class: "more", open: data.otp !== "" || data.tags.length > 0 || data.custom.length > 0 },
-    element("summary", {}, "One-time code, tags and extra fields"),
+    { class: "more", open: data.otp !== "" || data.tags.length > 0 || data.custom.length > 0 || data.attachments.length > 0 },
+    element("summary", {}, "One-time code, tags, files and extra fields"),
     secretField("One-time code setup", otp, element("small", {}, "The setup key or otpauth link")),
     field("Tags", tags, element("small", {}, "Separate tags with commas")),
+    element("div", { class: "field" }, element("span", { class: "field-label" }, "Attachments"), attachmentList, filePicker, attachButton),
     element("div", { class: "field" }, element("span", { class: "field-label" }, "Extra fields"), customList, addCustom)
   );
   const fields = element(
@@ -156,7 +253,13 @@ export const entryEditor = (options: EditorOptions) => {
     more
   );
   const heading = element("h2", {}, options.id === null ? "New entry" : "Edit entry");
-  const cancel = textButton("Cancel", options.cancel);
+  const cancel = textButton("Cancel", async () => {
+    for (const orphanId of addedAttachmentIds) {
+      ask("deleteAttachment", { id: orphanId }).catch(report);
+    }
+    addedAttachmentIds.clear();
+    await options.cancel();
+  });
   const editor = form("Save", [fields], save, cancel);
   editor.querySelector("[type=submit]")?.setAttribute("aria-keyshortcuts", "Control+Enter Meta+Enter");
   editor.addEventListener("keydown", (event) => {

@@ -86,6 +86,7 @@ macro_rules! id_type {
     };
 }
 
+id_type!(AttachmentId);
 id_type!(ItemId);
 id_type!(LoginId);
 id_type!(SessionId);

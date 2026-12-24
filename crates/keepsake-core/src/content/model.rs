@@ -1,4 +1,4 @@
-use keepsake_protocol::ItemId;
+use keepsake_protocol::{AttachmentId, Blob, ItemId};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
@@ -7,7 +7,7 @@ pub(super) const MOST_PAST_ENTRIES: usize = 20;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Content {
-    Entry(Entry),
+    Entry(Box<Entry>),
     Group(Group),
     #[serde(rename_all = "camelCase")]
     Deleted {
@@ -37,6 +37,32 @@ pub struct EntryData {
     pub otp: String,
     pub tags: Vec<String>,
     pub custom: Vec<CustomField>,
+    pub attachments: Vec<AttachmentMeta>,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentMeta {
+    pub id: AttachmentId,
+    pub name: String,
+    pub mime: String,
+    pub size: u64,
+    pub chunk_size: u32,
+    pub key: Blob,
+}
+
+impl Zeroize for AttachmentMeta {
+    fn zeroize(&mut self) {
+        self.name.zeroize();
+        self.mime.zeroize();
+        self.key.0.zeroize();
+    }
+}
+
+impl std::fmt::Debug for AttachmentMeta {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("AttachmentMeta([redacted])")
+    }
 }
 
 impl std::fmt::Debug for EntryData {

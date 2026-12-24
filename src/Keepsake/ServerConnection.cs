@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +10,8 @@ internal sealed class ServerConnection : IDisposable
     private const int MaxBytes = 8 * 1024 * 1024;
     private const string Changes = "/api/v1/vault/items?cursor=";
     private const string Devices = "/api/v1/devices/";
+    private const string Attachments = "/api/v1/vault/attachments/";
+    private static readonly SearchValues<char> LowerHex = SearchValues.Create("0123456789abcdef");
     private readonly bool _allowLoopback;
     private readonly HttpClient _client;
     private readonly SocketsHttpHandler _handler;
@@ -35,9 +38,43 @@ internal sealed class ServerConnection : IDisposable
         path.StartsWith(Changes, StringComparison.Ordinal) && path.Length > Changes.Length &&
         path.Length <= Changes.Length + 20 && path[Changes.Length..].All(char.IsAsciiDigit);
 
+    private static bool IsHex32(ReadOnlySpan<char> value) =>
+        value.Length == 32 && value.IndexOfAnyExcept(LowerHex) < 0;
+
     private static bool IsDevice(string path) =>
-        path.StartsWith(Devices, StringComparison.Ordinal) && path.Length == Devices.Length + 32 &&
-        path[Devices.Length..].All(char.IsAsciiHexDigitLower);
+        path.StartsWith(Devices, StringComparison.Ordinal) && IsHex32(path.AsSpan(Devices.Length));
+
+    private static bool IsAttachmentDelete(string path) =>
+        path.StartsWith(Attachments, StringComparison.Ordinal) && IsHex32(path.AsSpan(Attachments.Length));
+
+    private static bool IsAttachmentChunksPut(string path)
+    {
+        if (!path.StartsWith(Attachments, StringComparison.Ordinal) || !path.EndsWith("/chunks", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> id = path.AsSpan(Attachments.Length, path.Length - Attachments.Length - "/chunks".Length);
+        return IsHex32(id);
+    }
+
+    private static bool IsAttachmentChunksGet(string path)
+    {
+        int queryIndex = path.IndexOf('?', StringComparison.Ordinal);
+        string basePath = queryIndex < 0 ? path : path[..queryIndex];
+        if (!IsAttachmentChunksPut(basePath))
+        {
+            return false;
+        }
+
+        if (queryIndex < 0)
+        {
+            return true;
+        }
+
+        string query = path[(queryIndex + 1)..];
+        return query.Length <= 48 && query.All(c => char.IsAsciiDigit(c) || c is 's' or 't' or 'a' or 'r' or 'c' or 'o' or 'u' or 'n' or '=' or '&');
+    }
 
     private static bool IsPublicAuthRoute(HttpMethod method, string path) =>
         method == HttpMethod.Post && path is "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish";
@@ -47,9 +84,10 @@ internal sealed class ServerConnection : IDisposable
         ("POST", "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish" or
             "/api/v1/account/password/start" or "/api/v1/account/password/finish" or "/api/v1/vault/rotate") => HttpMethod.Post,
         ("GET", "/api/v1/devices" or "/api/v1/vault") => HttpMethod.Get,
-        ("GET", _) when IsPage(path) => HttpMethod.Get,
+        ("GET", _) when IsPage(path) || IsAttachmentChunksGet(path) => HttpMethod.Get,
         ("PUT", "/api/v1/vault" or "/api/v1/vault/items") => HttpMethod.Put,
-        ("DELETE", _) when IsDevice(path) => HttpMethod.Delete,
+        ("PUT", _) when IsAttachmentChunksPut(path) => HttpMethod.Put,
+        ("DELETE", _) when IsDevice(path) || IsAttachmentDelete(path) => HttpMethod.Delete,
         _ => throw new InvalidDataException("Unknown server request."),
     };
 

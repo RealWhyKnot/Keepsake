@@ -48,15 +48,30 @@ final class Documents implements AutoCloseable {
         }
     }
 
+    private static String safeName(String raw) {
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 128 || trimmed.equals(".") || trimmed.equals("..")
+                || trimmed.contains("..") || trimmed.contains("/") || trimmed.contains("\\")) {
+            throw new IllegalArgumentException("Invalid file name");
+        }
+        for (int index = 0; index < trimmed.length(); index++) {
+            if (Character.isISOControl(trimmed.charAt(index))) {
+                throw new IllegalArgumentException("Invalid file name");
+            }
+        }
+        return trimmed;
+    }
+
     void save(Bridge sender, String id, String name, String base64) {
         if (choosing()) throw new IllegalStateException("A file picker is already open");
-        String mime = switch (name) {
+        String safe = safeName(name);
+        String mime = switch (safe) {
             case "keepsake.kdbx" -> "application/octet-stream";
             case "keepsake-recovery-sheet.txt" -> "text/plain";
-            default -> throw new IllegalArgumentException("Unknown file name");
+            default -> "application/octet-stream";
         };
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(mime).putExtra(Intent.EXTRA_TITLE, name);
+            .setType(mime).putExtra(Intent.EXTRA_TITLE, safe);
         activity.startActivityForResult(intent, EXPORT);
         bridge = sender;
         requestId = id;

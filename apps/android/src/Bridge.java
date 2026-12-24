@@ -95,7 +95,7 @@ final class Bridge implements AutoCloseable {
                     owner.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));
                 }
                 case "save" -> {
-                    owner.documents().save(this, id, text(call, "name", 64), text(call, "data", 128 * 1024 * 1024));
+                    owner.documents().save(this, id, text(call, "name", 128), text(call, "data", 128 * 1024 * 1024));
                     return;
                 }
                 default -> throw new IllegalArgumentException("Unknown device action");

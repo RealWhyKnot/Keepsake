@@ -1,4 +1,5 @@
 mod accounts;
+mod attachments;
 mod backup;
 mod clock;
 mod config;
@@ -15,6 +16,7 @@ use axum::Router;
 use tokio::sync::{Semaphore, watch};
 
 use crate::accounts::{Nonces, PendingLogins, PendingPasswordChanges, SignInSetup};
+use crate::attachments::AttachmentLock;
 pub use crate::clock::Clock;
 pub use crate::config::Config;
 use crate::limits::Limits;
@@ -29,6 +31,7 @@ pub(crate) struct App {
     pending_logins: PendingLogins,
     pending_password_changes: PendingPasswordChanges,
     nonces: Nonces,
+    attachment_lock: AttachmentLock,
     limits: Limits,
     in_flight: Arc<Semaphore>,
 }
@@ -52,6 +55,7 @@ impl Server {
             pending_logins: PendingLogins::default(),
             pending_password_changes: PendingPasswordChanges::default(),
             nonces: Nonces::default(),
+            attachment_lock: AttachmentLock::default(),
             limits: Limits::default(),
             in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT_REQUESTS)),
         })))

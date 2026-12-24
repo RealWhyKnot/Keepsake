@@ -1,4 +1,4 @@
-use keepsake_protocol::ItemId;
+use keepsake_protocol::{AttachmentId, ItemId};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CoreError {
@@ -22,6 +22,8 @@ pub enum CoreError {
     TamperedState,
     #[error("Item {item} was changed by someone without your keys. Sync has stopped.")]
     Tampered { item: ItemId },
+    #[error("Attachment {id} couldn't be verified.")]
+    TamperedAttachment { id: AttachmentId },
     #[error("The server sent older data than this device already has. Sync has stopped.")]
     RolledBack,
     #[error("This vault was written by a newer version. Update Keepsake to open it.")]

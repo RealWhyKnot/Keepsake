@@ -4,20 +4,20 @@ use std::sync::Arc;
 use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
-use keepsake_protocol::SessionId;
 use keepsake_protocol::wire::{
-    ChangesPage, DevicesPage, LoginFinishRequest, LoginFinishResponse, LoginStartRequest,
-    LoginStartResponse, PasswordChangeFinishRequest, PasswordChangeStartRequest,
+    AttachmentChunksResponse, ChangesPage, DevicesPage, LoginFinishRequest, LoginFinishResponse,
+    LoginStartRequest, LoginStartResponse, PasswordChangeFinishRequest, PasswordChangeStartRequest,
     PasswordChangeStartResponse, PushRequest, PushResponse, RegisterFinishRequest,
     RegisterStartRequest, RegisterStartResponse, RotateVaultRequest, RotateVaultResponse,
-    VaultHeader,
+    UploadAttachmentChunksRequest, VaultHeader,
 };
+use keepsake_protocol::{AttachmentId, SessionId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::error::ApiError;
 use crate::limits::{LimitKey, network_of};
-use crate::{App, accounts, vaults};
+use crate::{App, accounts, attachments, vaults};
 
 type AppState = State<Arc<App>>;
 
@@ -162,6 +162,48 @@ pub(super) async fn get_devices(
         .call(move |connection| accounts::list_devices(connection, user.id, user.session, now_ms))
         .await?;
     Ok(Json(DevicesPage { items }))
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct AttachmentChunksQuery {
+    #[serde(default)]
+    start: u32,
+    #[serde(default = "default_chunk_count")]
+    count: usize,
+}
+
+const fn default_chunk_count() -> usize {
+    16
+}
+
+pub(super) async fn put_attachment_chunks(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<AttachmentId>,
+    Json(request): Json<UploadAttachmentChunksRequest>,
+) -> Result<StatusCode, ApiError> {
+    attachments::upload_chunks(&app, user.id, id, request).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn get_attachment_chunks(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<AttachmentId>,
+    Query(query): Query<AttachmentChunksQuery>,
+) -> Result<Json<AttachmentChunksResponse>, ApiError> {
+    attachments::read_chunks(&app, user.id, id, query.start, query.count)
+        .await
+        .map(Json)
+}
+
+pub(super) async fn delete_attachment(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<AttachmentId>,
+) -> Result<StatusCode, ApiError> {
+    attachments::delete_attachment(&app, user.id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub(super) async fn delete_device(

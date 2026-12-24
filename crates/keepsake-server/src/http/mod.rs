@@ -26,6 +26,14 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         )
         .route("/api/v1/vault/rotate", post(handlers::rotate_vault))
         .route(
+            "/api/v1/vault/attachments/{id}/chunks",
+            get(handlers::get_attachment_chunks).put(handlers::put_attachment_chunks),
+        )
+        .route(
+            "/api/v1/vault/attachments/{id}",
+            delete(handlers::delete_attachment),
+        )
+        .route(
             "/api/v1/account/password/start",
             post(handlers::password_change_start),
         )

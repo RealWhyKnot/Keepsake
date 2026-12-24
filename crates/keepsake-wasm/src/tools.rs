@@ -1,7 +1,8 @@
 use keepsake_core::{
-    Content, ImportReport, export_kdbx, import_kdbx, one_time_code, passphrase, password,
+    Content, ImportReport, export_kdbx, import_kdbx, new_attachment_key, one_time_code,
+    open_attachment_chunk, passphrase, password, seal_attachment_chunk,
 };
-use keepsake_protocol::ItemId;
+use keepsake_protocol::{AttachmentId, Blob, ItemId};
 use serde::Serialize;
 use wasm_bindgen::JsError;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -40,4 +41,50 @@ pub fn write_keepass(contents: &str, file_password: &str) -> Result<Vec<u8>, JsE
     let contents: Vec<(ItemId, Content)> = read(contents)?;
     let contents = contents.iter().map(|(id, content)| (*id, content));
     Ok(export_kdbx(contents, file_password)?)
+}
+
+#[wasm_bindgen(js_name = newAttachmentId)]
+#[must_use]
+pub fn new_attachment_id() -> String {
+    AttachmentId::random().to_string()
+}
+
+#[wasm_bindgen(js_name = newAttachmentKey)]
+#[must_use]
+pub fn make_attachment_key() -> String {
+    Blob(new_attachment_key().to_vec()).to_text()
+}
+
+#[wasm_bindgen(js_name = sealAttachmentChunk)]
+pub fn seal_chunk(
+    key: &str,
+    id: &str,
+    chunk_index: u32,
+    is_final: bool,
+    plaintext: &[u8],
+) -> Result<String, JsError> {
+    let key: [u8; 32] = Blob::from_text(key)
+        .and_then(|blob| blob.to_array())
+        .ok_or_else(|| JsError::new("An attachment key must be 32 bytes."))?;
+    let id: AttachmentId = id.parse()?;
+    let sealed = seal_attachment_chunk(&key, id, chunk_index, is_final, plaintext)?;
+    Ok(Blob(sealed).to_text())
+}
+
+#[wasm_bindgen(js_name = openAttachmentChunk)]
+pub fn open_chunk(
+    key: &str,
+    id: &str,
+    chunk_index: u32,
+    is_final: bool,
+    ciphertext: &str,
+) -> Result<Vec<u8>, JsError> {
+    let key: [u8; 32] = Blob::from_text(key)
+        .and_then(|blob| blob.to_array())
+        .ok_or_else(|| JsError::new("An attachment key must be 32 bytes."))?;
+    let id: AttachmentId = id.parse()?;
+    let cipher = Blob::from_text(ciphertext)
+        .ok_or_else(|| JsError::new("The attachment chunk couldn't be read."))?;
+    let plain = open_attachment_chunk(&key, id, chunk_index, is_final, &cipher.0)?;
+    Ok(plain.to_vec())
 }

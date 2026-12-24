@@ -1,4 +1,6 @@
-import type { Entry, EntryData } from "../shared/models.ts";
+import { saveFile } from "#platform/page";
+import { base64ToBytes, formatBytes } from "../shared/bytes.ts";
+import type { AttachmentMeta, Entry, EntryData } from "../shared/models.ts";
 import { ask, copyButton } from "./api.ts";
 import { type Child, confirmChoice, element, iconButton, messageOf, revealButton, textButton } from "./dom.ts";
 import { entryMark } from "./entry-list.ts";
@@ -109,6 +111,34 @@ const siteRow = (url: string): HTMLElement => {
   );
 };
 
+const downloadAttachment = async (attachment: AttachmentMeta): Promise<void> => {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let startIndex = 0;
+  let totalChunks = 1;
+  while (startIndex < totalChunks) {
+    const batch = await ask("downloadAttachmentBatch", {
+      id: attachment.id,
+      key: attachment.key,
+      startIndex,
+      count: 16,
+    });
+    totalChunks = batch.totalChunks;
+    parts.push(base64ToBytes(batch.dataBase64));
+    startIndex += 16;
+  }
+  const file = new Blob(parts, { type: attachment.mime || "application/octet-stream" });
+  for (const part of parts) part.fill(0);
+  await Promise.resolve(saveFile(attachment.name, file));
+};
+
+const attachmentRow = (attachment: AttachmentMeta): HTMLElement =>
+  row(
+    "paperclip",
+    "Attachment",
+    element("span", { class: "value" }, `${attachment.name} (${formatBytes(attachment.size)})`),
+    iconButton("download", `Download ${attachment.name}`, () => downloadAttachment(attachment))
+  );
+
 const fields = (data: EntryData, signal: AbortSignal, tag?: DetailActions["tag"]): HTMLElement[] => {
   const login = [
     ...(data.username === "" ? [] : [plainRow("user", "Username", data.username)]),
@@ -122,6 +152,7 @@ const fields = (data: EntryData, signal: AbortSignal, tag?: DetailActions["tag"]
     .map((name) => (tag === undefined ? element("span", {}, name) : textButton(name, () => tag(name), { class: "tag", title: `Filter by ${name}` })));
   if (data.notes) extra.push(row("note", "Notes", element("pre", { class: "value notes" }, data.notes)));
   if (tags.length) extra.push(row("tag", "Tags", element("span", { class: "tags" }, ...tags)));
+  for (const attachment of data.attachments) extra.push(attachmentRow(attachment));
   return [login, extra].filter((group) => group.length > 0).map((group) => element("dl", { class: "fields" }, ...group));
 };
 

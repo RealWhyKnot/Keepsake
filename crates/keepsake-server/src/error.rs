@@ -34,6 +34,8 @@ pub(crate) enum ApiError {
     TimedOut,
     #[error(transparent)]
     Db(#[from] DbError),
+    #[error("storage I/O failed: {0}")]
+    Storage(#[from] std::io::Error),
 }
 
 impl From<rusqlite::Error> for ApiError {
@@ -66,11 +68,15 @@ impl ApiError {
             Self::VaultFull => (StatusCode::FORBIDDEN, "vault-full"),
             Self::TooMany { .. } => (StatusCode::TOO_MANY_REQUESTS, "too-many"),
             Self::TimedOut => (StatusCode::SERVICE_UNAVAILABLE, "timed-out"),
-            Self::Db(_) => (StatusCode::INTERNAL_SERVER_ERROR, "server-error"),
+            Self::Db(_) | Self::Storage(_) => (StatusCode::INTERNAL_SERVER_ERROR, "server-error"),
         };
         let detail = match self {
             Self::Db(error) => {
                 tracing::error!(%error, "a request failed");
+                "Something went wrong on the server. Try again in a minute.".to_owned()
+            }
+            Self::Storage(error) => {
+                tracing::error!(%error, "a storage operation failed");
                 "Something went wrong on the server. Try again in a minute.".to_owned()
             }
             other => other.to_string(),

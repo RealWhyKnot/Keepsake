@@ -2,6 +2,16 @@ import { type Guarded, isCount, isFlag, isText, listOf, maybe, oneOf, shape } fr
 
 export const isCustomField = shape({ name: isText, value: isText, isHidden: isFlag });
 
+export const isAttachmentMeta = shape({
+  id: isText,
+  name: isText,
+  mime: isText,
+  size: isCount,
+  chunkSize: isCount,
+  key: isText,
+});
+export type AttachmentMeta = Guarded<typeof isAttachmentMeta>;
+
 export const isEntryData = shape({
   title: isText,
   username: isText,
@@ -11,6 +21,7 @@ export const isEntryData = shape({
   otp: isText,
   tags: listOf(isText),
   custom: listOf(isCustomField),
+  attachments: listOf(isAttachmentMeta),
 });
 export type EntryData = Guarded<typeof isEntryData>;
 

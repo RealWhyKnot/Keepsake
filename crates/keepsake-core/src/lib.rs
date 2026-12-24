@@ -1,4 +1,5 @@
 mod account;
+mod attachments;
 mod content;
 mod error;
 mod generator;
@@ -13,7 +14,12 @@ mod vault;
 pub use account::{
     LoginAttempt, PasswordChangeAttempt, RegistrationAttempt, SignedIn, check_username,
 };
-pub use content::{Content, CustomField, Entry, EntryData, Group, PastEntry, merge};
+pub use attachments::{
+    attachment_chunk_count, new_attachment_key, open_attachment_chunk, seal_attachment_chunk,
+};
+pub use content::{
+    AttachmentMeta, Content, CustomField, Entry, EntryData, Group, PastEntry, merge,
+};
 pub use error::CoreError;
 pub use generator::{PassphraseOptions, PasswordOptions, passphrase, password};
 pub use header::{

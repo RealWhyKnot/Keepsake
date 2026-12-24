@@ -1,5 +1,16 @@
 import { revokeServerPermission } from "#platform/background";
-import { DeviceSignIn, generatePassphrase, generatePassword, oneTimeCode, OpenVault } from "../generated/keepsake_wasm.js";
+import {
+  DeviceSignIn,
+  generatePassphrase,
+  generatePassword,
+  newAttachmentId,
+  newAttachmentKey,
+  oneTimeCode,
+  openAttachmentChunk,
+  OpenVault,
+  sealAttachmentChunk,
+} from "../generated/keepsake_wasm.js";
+import { base64ToBytes, bytesToBase64 } from "../shared/bytes.ts";
 import { type Handlers, type RequestName, requests } from "../shared/messages.ts";
 import {
   type Account,
@@ -24,6 +35,15 @@ const LONGEST_LOCK_MINUTES = 240;
 const isDevicesPage = shape({ items: listOf(isDevice) });
 const isHeaderVault = shape({ vaultId: isText });
 const isRotateAnswer = shape({ latestSeq: isCount, headerRev: isCount });
+const isAttachmentChunk = shape({ index: isCount, data: isText });
+const isAttachmentChunksAnswer = shape({
+  id: isText,
+  totalChunks: isCount,
+  byteLen: isCount,
+  chunks: listOf(isAttachmentChunk),
+});
+const ATTACHMENT_CHUNK_SIZE = 65_536;
+const HEX_ID = /^[0-9a-f]{32}$/;
 
 const now = (): bigint => BigInt(Date.now());
 
@@ -222,6 +242,70 @@ const handlers: Pick<Handlers, VaultRequest> = {
     }
   },
   contents: async () => (await requireSession()).vault.contents(),
+  prepareAttachment: async () => {
+    await requireSession();
+    await loadWasm();
+    return { id: newAttachmentId(), key: newAttachmentKey() };
+  },
+  uploadAttachmentBatch: async ({ id, key, startIndex, isFinal, dataBase64 }) => {
+    if (!HEX_ID.test(id)) throw new Error("Invalid attachment identifier.");
+    const session = await requireSession();
+    const raw = base64ToBytes(dataBase64);
+    const chunks: { index: number; data: string }[] = [];
+    if (raw.length === 0) {
+      if (!isFinal) throw new Error("Empty attachment batch must be final.");
+      chunks.push({ index: startIndex, data: sealAttachmentChunk(key, id, startIndex, true, raw) });
+    } else {
+      const totalInBatch = Math.ceil(raw.length / ATTACHMENT_CHUNK_SIZE);
+      for (let step = 0; step < totalInBatch; step += 1) {
+        const begin = step * ATTACHMENT_CHUNK_SIZE;
+        const end = Math.min(begin + ATTACHMENT_CHUNK_SIZE, raw.length);
+        const isLast = isFinal && step + 1 === totalInBatch;
+        const index = startIndex + step;
+        chunks.push({
+          index,
+          data: sealAttachmentChunk(key, id, index, isLast, raw.subarray(begin, end)),
+        });
+      }
+    }
+    raw.fill(0);
+    await callSigned(session, {
+      method: "PUT",
+      path: `/api/v1/vault/attachments/${id}/chunks`,
+      body: JSON.stringify({ chunks, complete: isFinal }),
+    });
+  },
+  downloadAttachmentBatch: async ({ id, key, startIndex, count }) => {
+    if (!HEX_ID.test(id)) throw new Error("Invalid attachment identifier.");
+    const session = await requireSession();
+    const reply = await callSigned(session, {
+      method: "GET",
+      path: `/api/v1/vault/attachments/${id}/chunks?start=${startIndex}&count=${count}`,
+    });
+    const page = decode(isAttachmentChunksAnswer, reply, "the attachment chunks");
+    const pieces: Uint8Array[] = [];
+    let totalBytes = 0;
+    for (const chunk of page.chunks) {
+      const isLast = chunk.index + 1 === page.totalChunks;
+      const plain = openAttachmentChunk(key, id, chunk.index, isLast, chunk.data);
+      pieces.push(plain);
+      totalBytes += plain.length;
+    }
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const piece of pieces) {
+      combined.set(piece, offset);
+      offset += piece.length;
+      piece.fill(0);
+    }
+    const dataBase64 = bytesToBase64(combined);
+    combined.fill(0);
+    return { totalChunks: page.totalChunks, dataBase64 };
+  },
+  deleteAttachment: async ({ id }) => {
+    if (!HEX_ID.test(id)) throw new Error("Invalid attachment identifier.");
+    await callSigned(await requireSession(), { method: "DELETE", path: `/api/v1/vault/attachments/${id}` });
+  },
   importItems: async ({ items }) => {
     const changed = (await requireSession()).vault.import(items);
     await storage.writeItems(decode(listOf(isCachedItem), changed, "the imported items"));

@@ -41,9 +41,12 @@ final class ServerRequest {
                 || path.matches("/api/v1/account/password/(start|finish)")
                 || path.equals("/api/v1/vault/rotate");
             case "GET" -> path.equals("/api/v1/devices") || path.equals("/api/v1/vault")
-                || path.matches("/api/v1/vault/items[?]cursor=[0-9]{1,20}");
-            case "PUT" -> path.equals("/api/v1/vault/items") || path.equals("/api/v1/vault");
-            case "DELETE" -> path.matches("/api/v1/devices/[0-9a-f]{32}");
+                || path.matches("/api/v1/vault/items[?]cursor=[0-9]{1,20}")
+                || path.matches("/api/v1/vault/attachments/[0-9a-f]{32}/chunks([?]start=[0-9]{1,10}&count=[0-9]{1,3})?");
+            case "PUT" -> path.equals("/api/v1/vault/items") || path.equals("/api/v1/vault")
+                || path.matches("/api/v1/vault/attachments/[0-9a-f]{32}/chunks");
+            case "DELETE" -> path.matches("/api/v1/devices/[0-9a-f]{32}")
+                || path.matches("/api/v1/vault/attachments/[0-9a-f]{32}");
             default -> false;
         };
     }
