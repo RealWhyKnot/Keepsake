@@ -2,23 +2,18 @@
 
 ## Working now
 
-- Server with accounts, encrypted sync, device list and daily backups.
-- Windows and Android apps, plus the Chrome and Edge extension.
+- Server with accounts, encrypted sync, device list, WebDAV KeePass access and daily backups.
+- Windows and Android apps, plus the Chrome, Edge and Firefox extensions.
 - Offline editing, recovery sheets, groups, search, one-time codes, password generation, KeePass import and export.
-- Click-to-fill in Chrome and Edge.
-
-## Next
-
-1. KeePass file access for KeePassDX on Android and Strongbox or KeePassium on iPhone.
-2. Suggestions inside sign-in fields, and an offer to save new logins.
-3. Passkeys.
-4. Attachments, encrypted in chunks and stored outside the database.
-5. Changing the server password, and replacing the vault key after a device is stolen.
-6. Windows Hello and auto-type.
-7. Firefox.
+- Inline sign-in suggestions, an offer to save or update logins, and click-to-fill in Chrome, Edge and Firefox.
+- WebAuthn passkeys in the browser extension, with KeePass (`KPEX_PASSKEY_*`) import and export.
+- Chunked encrypted file attachments stored outside the SQLite database.
+- Encrypted shared vaults with owner, editor and viewer roles, safety fingerprints and key rotation on member removal.
+- Server password changes and full vault key plus Secret Key replacement after a lost or stolen device.
+- KeePass file access via WebDAV for Strongbox and KeePassium on iPhone, plus Android Storage Access Framework for KeePassDX.
+- Windows Hello unlock and keyboard auto-type (`Ctrl+Alt+A`) on Windows.
 
 ## Later
 
-- An iPhone app.
-- Shared vaults. Each item already has its own key, so sharing doesn't need a new format.
+- A native iPhone app.
 - An outside security review before anyone else relies on it.

@@ -15,15 +15,19 @@
   <a href="LICENSE">License</a>
 </p>
 
-Keepsake is a self-hosted password manager for Windows, Android, Chrome and Edge. Your devices encrypt entries before sending them to your server, and after the first sync you can open your vault and edit entries offline.
+Keepsake is a self-hosted password manager for Windows, Android, Chrome, Edge and Firefox. Your devices encrypt entries before sending them to your server, and after the first sync you can open your vault and edit entries offline.
 
 ## What it does
 
-- Encrypts entries, groups, notes, tags and one-time code seeds on your device with XChaCha20-Poly1305 and Argon2id, using a 160-bit Secret Key that stays on your devices.
+- Encrypts entries, groups, notes, tags, passkeys and one-time code seeds on your device with XChaCha20-Poly1305 and Argon2id, using a 160-bit Secret Key that stays on your devices.
 - Signs in with OPAQUE (RFC 9807) and signs every API request with a per-device Ed25519 key, so there are no bearer tokens in proxy logs.
-- Shares the same vault interface across Windows (WebView2), Android (WebView) and the Chrome and Edge extension, with click-to-fill on matching sites in the browser.
+- Shares the same vault interface across Windows (WebView2), Android (WebView) and the Chrome, Edge and Firefox extensions, with inline sign-in suggestions, a save/update login prompt and WebAuthn passkeys in the browser.
+- Shares vaults with other accounts using owner, editor and viewer roles, 24-character safety fingerprints and key rotation when someone leaves.
+- Stores encrypted file attachments in 64 KiB chunks outside the SQLite database (up to 50 MiB per file and 1 GiB per vault).
 - Merges offline edits field by field and keeps the last 20 versions of each entry.
-- Generates random passwords and EFF word passphrases, displays TOTP codes with countdown timers, and imports or exports KeePass (`.kdbx`) vaults.
+- Generates random passwords and EFF word passphrases, displays TOTP codes with countdown timers, and lets you change your server password or replace your vault key and Secret Key after a lost device.
+- Imports and exports KeePass (`.kdbx`) vaults, including passkeys (`KPEX_PASSKEY_*`), and exposes your encrypted `.kdbx` over WebDAV for Strongbox and KeePassium on iPhone plus Android Storage Access Framework for KeePassDX.
+- Unlocks with Windows Hello on Windows and types logins into desktop apps with auto-type (`Ctrl+Alt+A`).
 - Runs the sync server as a single Rust binary backed by SQLite in WAL mode, with daily automatic backups and a scratch container image.
 
 ## Install
@@ -34,6 +38,7 @@ Grab the latest builds from [Releases](https://github.com/RealWhyKnot/Keepsake/r
 | ---------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Windows x64      | `keepsake-<version>-win-x64.zip`             | Unzip and run `Keepsake.exe`. Keep the folder together. Uses the installed Microsoft Edge WebView2 Runtime.               |
 | Chrome and Edge  | `keepsake-<version>-extension.zip`           | Unzip, open `chrome://extensions` or `edge://extensions`, turn on Developer mode and load the folder unpacked.            |
+| Firefox          | `keepsake-<version>-firefox.zip`             | Unzip, open `about:debugging#/runtime/this-firefox`, and load `manifest.json` as a temporary add-on (Firefox 128+).       |
 | Linux x64 server | `keepsake-server-<version>-linux-x64.tar.gz` | Extract the static musl binary and run it behind an HTTPS reverse proxy, or package it with the included `Containerfile`. |
 | Android 11+      | `keepsake-<version>-android.apk`             | Install the APK on a phone with an up-to-date Android System WebView, or [build with your own signing key](#android).     |
 
@@ -67,7 +72,7 @@ For a new account, choose **Create an account** and enter the invite code from y
 
 On another device, choose **Use recovery sheet** at sign-in, check the server address and username, then enter your server password and master password. You can save another copy any time from **Settings → Show Secret Key** on a signed-in device.
 
-Search by name, username, site, group or tag. On Windows, press `Ctrl+F` to search, `F2` to edit and `Ctrl+Enter` to save. In Chrome or Edge, press `Ctrl+Shift+L` (`Command+Shift+L` on macOS) to open the popup and click to fill a login. On Android, tap a username, password or one-time code to copy it.
+Search by name, username, site, group or tag. On Windows, press `Ctrl+F` to search, `F2` to edit, `Ctrl+Enter` to save and `Ctrl+Alt+A` to auto-type into the previous window. In Chrome, Edge or Firefox, click inside a sign-in field for inline suggestions or press `Ctrl+Shift+L` (`Command+Shift+L` on macOS) to open the popup. On Android, tap a username, password or one-time code to copy it, or open your published `.kdbx` from KeePassDX through the system file picker.
 
 ## Build from source
 
@@ -81,7 +86,7 @@ npm ci --ignore-scripts
 
 For the server, run `cargo build --release --locked -p keepsake-server` (or `scripts/build-linux.sh dist` on Linux for a static `x86_64-unknown-linux-musl` binary ready for `Containerfile`).
 
-For the Chrome and Edge extension, run `npm run build` and load `extension/dist/release` as an unpacked extension.
+For the Chrome and Edge extension, run `npm run build` and load `extension/dist/release` as an unpacked extension. For Firefox, run `npm run build:firefox` and load `extension/dist/firefox/manifest.json` from `about:debugging`.
 
 For the Windows app, install the .NET 10 SDK on Windows x64, run `npm run build:windows`, then open `dist/windows/Keepsake.exe`. Keep the output folder together if you move it to another PC.
 
