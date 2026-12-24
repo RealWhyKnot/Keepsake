@@ -12,6 +12,14 @@ export const readPrefixed = async (prefix: string): Promise<unknown[]> => {
 
 export const write = (changed: Saved): Promise<void> => chrome.storage.local.set(changed);
 
+export const replacePrefixed = async (prefix: string, changed: Saved): Promise<void> => {
+  const existing = await chrome.storage.local.get(null);
+  const keep = new Set(Object.keys(changed));
+  const stale = Object.keys(existing).filter((name) => name.startsWith(prefix) && !keep.has(name));
+  await chrome.storage.local.set(changed);
+  if (stale.length > 0) await chrome.storage.local.remove(stale);
+};
+
 export const readUnlocked = async (): Promise<unknown> => (await chrome.storage.session.get("unlocked")).unlocked;
 export const writeUnlocked = (unlocked: Unlocked): Promise<void> => chrome.storage.session.set({ unlocked });
 export const forgetUnlocked = (): Promise<void> => chrome.storage.session.remove("unlocked");

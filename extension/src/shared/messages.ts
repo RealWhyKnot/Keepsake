@@ -1,5 +1,5 @@
 import { isAccount, isDevice, isEntry, isEntryData, isEntrySummary, isGroupSummary, isOneTimeCode, isVaultState } from "./models.ts";
-import { type Guard, type Guarded, isCount, isNothing, isText, listOf, maybe, oneOf, shape } from "./shape.ts";
+import { type Guard, type Guarded, isCount, isFlag, isNothing, isText, listOf, maybe, oneOf, shape } from "./shape.ts";
 
 const isId = shape({ id: isText });
 
@@ -26,6 +26,18 @@ const requestGuards = {
   devices: isNothing,
   removeDevice: isId,
   replaceHeader: shape({ header: isText }),
+  rotationInfo: isNothing,
+  startPasswordChange: shape({ body: isText }),
+  finishPasswordChange: shape({ body: isText }),
+  commitRotation: shape({
+    header: isText,
+    key: listOf(isCount),
+    secretKey: isText,
+    pushes: isText,
+    cached: isText,
+    revokeOtherDevices: isFlag,
+    passwordChange: maybe(isText),
+  }),
   contents: isNothing,
   importItems: shape({ items: isText }),
   autoLock: shape({ minutes: isCount }),
@@ -58,6 +70,17 @@ const answerGuards = {
   devices: listOf(isDevice),
   removeDevice: isNothing,
   replaceHeader: isNothing,
+  rotationInfo: shape({
+    username: isText,
+    secretKey: isText,
+    headers: listOf(isText),
+    expectedHeaderRev: isCount,
+    sessionId: isText,
+    contents: isText,
+  }),
+  startPasswordChange: isText,
+  finishPasswordChange: isNothing,
+  commitRotation: isNothing,
   contents: isText,
   importItems: isNothing,
   autoLock: isNothing,

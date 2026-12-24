@@ -1,5 +1,5 @@
 import { isAccount, isImportReport } from "../shared/models.ts";
-import { type Guard, type Guarded, isCount, isNothing, isText, listOf, shape } from "../shared/shape.ts";
+import { type Guard, type Guarded, isCount, isFlag, isNothing, isText, listOf, shape } from "../shared/shape.ts";
 
 const isBytes: Guard<Uint8Array<ArrayBuffer>> = (value): value is Uint8Array<ArrayBuffer> => value instanceof Uint8Array;
 
@@ -23,6 +23,26 @@ const inputGuards = {
   signIn: isCredentials,
   unlock: shape({ headers: listOf(isText), masterPassword: isText, secretKey: isText }),
   changeMasterPassword: shape({ headers: listOf(isText), oldPassword: isText, newPassword: isText, secretKey: isText }),
+  changeServerPassword: shape({
+    username: isText,
+    currentServerPassword: isText,
+    nextServerPassword: isText,
+    secretKey: isText,
+    sessionId: isText,
+    revokeOtherDevices: isFlag,
+  }),
+  rotateVault: shape({
+    username: isText,
+    headers: listOf(isText),
+    contents: isText,
+    currentSecretKey: isText,
+    currentMasterPassword: isText,
+    currentServerPassword: isText,
+    newMasterPassword: isText,
+    newSecretKey: isText,
+    nextServerPassword: isText,
+    sessionId: isText,
+  }),
   readKeePass: shape({ file: isBytes, password: isText }),
   writeKeePass: shape({ contents: isText, password: isText }),
 };
@@ -38,6 +58,14 @@ const outputGuards = {
   signIn: isOpened,
   unlock: shape({ header: isText, key: listOf(isCount) }),
   changeMasterPassword: isText,
+  changeServerPassword: isText,
+  rotateVault: shape({
+    header: isText,
+    key: listOf(isCount),
+    pushes: isText,
+    cached: isText,
+    passwordChange: isText,
+  }),
   readKeePass: shape({ items: isText, report: isImportReport }),
   writeKeePass: isBytes,
 } satisfies Record<JobName, Guard<unknown>>;

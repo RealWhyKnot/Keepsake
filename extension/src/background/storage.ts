@@ -37,6 +37,16 @@ export const writeItems = (items: CachedItem[], cursor?: number, stateTag?: stri
 
 export const writeOpenedVault = (account: Account, cursor: number, stateTag: string): Promise<void> => store.write({ account, cursor, stateTag });
 
+export const replaceVault = (account: Account, items: CachedItem[], cursor: number, stateTag: string): Promise<void> => {
+  const changed: Saved = {
+    ...Object.fromEntries(items.map((item) => [`${ITEM_PREFIX}${item.id}`, item])),
+    account,
+    cursor,
+    stateTag,
+  };
+  return store.replacePrefixed(ITEM_PREFIX, changed);
+};
+
 export const readAutoLockMinutes = async (): Promise<number> => {
   const setting = await store.read("autoLockMinutes");
   const minutes = setting === undefined ? DEFAULT_AUTO_LOCK_MINUTES : check(isCount, setting, "the auto-lock setting");

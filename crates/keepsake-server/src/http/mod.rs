@@ -24,6 +24,15 @@ pub(crate) fn router(app: Arc<App>) -> Router {
             "/api/v1/vault/items",
             get(handlers::get_changes).put(handlers::put_items),
         )
+        .route("/api/v1/vault/rotate", post(handlers::rotate_vault))
+        .route(
+            "/api/v1/account/password/start",
+            post(handlers::password_change_start),
+        )
+        .route(
+            "/api/v1/account/password/finish",
+            post(handlers::password_change_finish),
+        )
         .route("/api/v1/devices", get(handlers::get_devices))
         .route("/api/v1/devices/{id}", delete(handlers::delete_device))
         .route_layer(from_fn_with_state(

@@ -5,9 +5,11 @@ import {
   type DeviceSignIn,
   Login,
   newSecretKey,
+  PasswordChange,
   readKeePass,
   Registration,
   rewrapVault,
+  rotateVault,
   unlockVault,
   writeKeePass,
 } from "../generated/keepsake_wasm.js";
@@ -94,6 +96,39 @@ const signInOrThrow = async (credentials: Credentials, reason: unknown): Promise
   }
 };
 
+const isStepReply = shape({ stepReply: isText });
+const isStepProblem = shape({ stepProblem: isText });
+
+const askStep = (step: "startPasswordChange", body: string): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const onMessage = (event: MessageEvent<unknown>): void => {
+      const data = event.data;
+      if (isStepReply(data)) {
+        self.removeEventListener("message", onMessage);
+        resolve(data.stepReply);
+      } else if (isStepProblem(data)) {
+        self.removeEventListener("message", onMessage);
+        reject(new Error(data.stepProblem));
+      }
+    };
+    self.addEventListener("message", onMessage);
+    self.postMessage({ step, body });
+  });
+
+const finishPasswordProof = async (
+  username: string,
+  currentServerPassword: string,
+  currentSecretKey: string,
+  nextServerPassword: string,
+  nextSecretKey: string,
+  sessionId: string,
+  shouldRevokeOtherDevices: boolean
+): Promise<string> => {
+  const change = new PasswordChange(username, currentServerPassword, currentSecretKey, nextServerPassword, nextSecretKey);
+  const started = await askStep("startPasswordChange", change.request);
+  return change.finish(sessionId, started, shouldRevokeOtherDevices);
+};
+
 const findUnlocked = (headers: string[], masterPassword: string, secretKey: string): { header: string; key: Uint8Array } => {
   let problem: unknown = new Error("There's no saved vault to open.");
   for (const header of headers) {
@@ -134,6 +169,43 @@ const handlers: JobHandlers = {
     const { header, key } = findUnlocked(headers, oldPassword, secretKey);
     key.fill(0);
     return Promise.resolve(rewrapVault(header, oldPassword, newPassword, secretKey));
+  },
+  changeServerPassword: async ({ username, currentServerPassword, nextServerPassword, secretKey, sessionId, revokeOtherDevices }) =>
+    finishPasswordProof(username, currentServerPassword, secretKey, nextServerPassword, secretKey, sessionId, revokeOtherDevices),
+  rotateVault: async ({
+    username,
+    headers,
+    contents,
+    currentSecretKey,
+    currentMasterPassword,
+    currentServerPassword,
+    newMasterPassword,
+    newSecretKey,
+    nextServerPassword,
+    sessionId,
+  }) => {
+    const { key: currentKey } = findUnlocked(headers, currentMasterPassword, currentSecretKey);
+    currentKey.fill(0);
+    checkNewPasswords(nextServerPassword, newMasterPassword);
+    const passwordChange = await finishPasswordProof(
+      username,
+      currentServerPassword,
+      currentSecretKey,
+      nextServerPassword,
+      newSecretKey,
+      sessionId,
+      true
+    );
+    const rotated = rotateVault(contents, newMasterPassword, newSecretKey);
+    const keyCopy = [...rotated.key];
+    rotated.key.fill(0);
+    return {
+      header: rotated.header,
+      key: keyCopy,
+      pushes: rotated.pushes,
+      cached: rotated.cached,
+      passwordChange,
+    };
   },
   readKeePass: async ({ file, password }) => {
     const parsed: unknown = JSON.parse(readKeePass(file, password, BigInt(Date.now())));

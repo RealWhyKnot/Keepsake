@@ -10,7 +10,9 @@ mod secrets;
 mod totp;
 mod vault;
 
-pub use account::{LoginAttempt, RegistrationAttempt, SignedIn, check_username};
+pub use account::{
+    LoginAttempt, PasswordChangeAttempt, RegistrationAttempt, SignedIn, check_username,
+};
 pub use content::{Content, CustomField, Entry, EntryData, Group, PastEntry, merge};
 pub use error::CoreError;
 pub use generator::{PassphraseOptions, PasswordOptions, passphrase, password};
@@ -22,6 +24,9 @@ pub use kdbx::{ImportReport, export_kdbx, import_kdbx};
 pub use matching::{is_public_suffix, is_same_site};
 pub use secrets::{
     LONGEST_PASSWORD, SHORTEST_PASSWORD, SecretKey, check_master_password, check_new_passwords,
+    check_server_password,
 };
 pub use totp::{OneTimeCode, one_time_code};
-pub use vault::{CachedItem, CachedVersion, EntrySummary, GroupSummary, Vault};
+pub use vault::{
+    CachedItem, CachedVersion, EntrySummary, GroupSummary, RotatedVault, Vault, rotate_contents,
+};

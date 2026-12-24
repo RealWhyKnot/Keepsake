@@ -13,7 +13,7 @@ import {
   type VaultState,
 } from "../shared/models.ts";
 import { ServerError } from "../shared/server.ts";
-import { check, decode, isText, listOf, shape } from "../shared/shape.ts";
+import { check, decode, isCount, isText, listOf, shape } from "../shared/shape.ts";
 import { loadWasm } from "../shared/wasm.ts";
 import { findSession, isCurrentSession, keepUnlocked, lock, postponeLock, reloadSession, requireSession } from "./session.ts";
 import * as storage from "./storage.ts";
@@ -23,6 +23,7 @@ const SHORTEST_LOCK_MINUTES = 1;
 const LONGEST_LOCK_MINUTES = 240;
 const isDevicesPage = shape({ items: listOf(isDevice) });
 const isHeaderVault = shape({ vaultId: isText });
+const isRotateAnswer = shape({ latestSeq: isCount, headerRev: isCount });
 
 const now = (): bigint => BigInt(Date.now());
 
@@ -160,6 +161,65 @@ const handlers: Pick<Handlers, VaultRequest> = {
     const stateTag = session.vault.stateTag(session.account.server, session.account.username);
     await storage.writeAccount({ ...session.account, headers: [header] }, stateTag);
     reloadSession();
+  },
+  rotationInfo: async () => {
+    await syncNow();
+    const session = await requireSession();
+    return {
+      username: session.account.username,
+      secretKey: session.account.secretKey,
+      headers: session.account.headers,
+      expectedHeaderRev: Number(session.vault.headerRev),
+      sessionId: session.signIn.session,
+      contents: session.vault.contents(),
+    };
+  },
+  startPasswordChange: async ({ body }) => callSigned(await requireSession(), { method: "POST", path: "/api/v1/account/password/start", body }),
+  finishPasswordChange: async ({ body }) => {
+    await callSigned(await requireSession(), { method: "POST", path: "/api/v1/account/password/finish", body });
+  },
+  commitRotation: async ({ header, key, secretKey, pushes, cached, revokeOtherDevices, passwordChange }) => {
+    const session = await requireSession();
+    const expectedHeaderRev = Number(session.vault.headerRev);
+    const { vaultId } = decode(isHeaderVault, header, "the rotated vault header");
+    const parsedHeader: unknown = JSON.parse(header);
+    const parsedItems: unknown = JSON.parse(pushes);
+    const parsedPasswordChange: unknown = passwordChange === null ? undefined : JSON.parse(passwordChange);
+    const payload = {
+      expectedHeaderRev,
+      header: parsedHeader,
+      items: parsedItems,
+      revokeOtherDevices,
+      ...(parsedPasswordChange === undefined ? {} : { passwordChange: parsedPasswordChange }),
+    };
+    const reply = await callSigned(session, {
+      method: "POST",
+      path: "/api/v1/vault/rotate",
+      body: JSON.stringify(payload),
+    });
+    if (!isCurrentSession(session)) return;
+    const { latestSeq } = decode(isRotateAnswer, reply, "the vault rotation answer");
+    const keyBytes = Uint8Array.from(key);
+    let nextVault: OpenVault | undefined;
+    try {
+      const nextSignIn = session.signIn.sealed(keyBytes, vaultId, session.account.username);
+      const cachedItems = decode(listOf(isCachedItem), cached, "the rotated items");
+      nextVault = OpenVault.load(header, keyBytes, BigInt(latestSeq), cached);
+      const nextAccount: Account = {
+        server: session.account.server,
+        username: session.account.username,
+        secretKey,
+        headers: [header],
+        signIn: nextSignIn,
+      };
+      const stateTag = nextVault.stateTag(nextAccount.server, nextAccount.username);
+      await storage.replaceVault(nextAccount, cachedItems, latestSeq, stateTag);
+      await keepUnlocked(key);
+      reloadSession();
+    } finally {
+      nextVault?.free();
+      keyBytes.fill(0);
+    }
   },
   contents: async () => (await requireSession()).vault.contents(),
   importItems: async ({ items }) => {

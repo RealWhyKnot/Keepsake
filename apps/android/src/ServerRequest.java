@@ -37,7 +37,9 @@ final class ServerRequest {
 
     private static boolean allowed(String method, String path) {
         return switch (method) {
-            case "POST" -> path.matches("/api/v1/(login|register)/(start|finish)");
+            case "POST" -> path.matches("/api/v1/(login|register)/(start|finish)")
+                || path.matches("/api/v1/account/password/(start|finish)")
+                || path.equals("/api/v1/vault/rotate");
             case "GET" -> path.equals("/api/v1/devices") || path.equals("/api/v1/vault")
                 || path.matches("/api/v1/vault/items[?]cursor=[0-9]{1,20}");
             case "PUT" -> path.equals("/api/v1/vault/items") || path.equals("/api/v1/vault");

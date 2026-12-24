@@ -7,8 +7,10 @@ use axum::{Extension, Json};
 use keepsake_protocol::SessionId;
 use keepsake_protocol::wire::{
     ChangesPage, DevicesPage, LoginFinishRequest, LoginFinishResponse, LoginStartRequest,
-    LoginStartResponse, PushRequest, PushResponse, RegisterFinishRequest, RegisterStartRequest,
-    RegisterStartResponse, VaultHeader,
+    LoginStartResponse, PasswordChangeFinishRequest, PasswordChangeStartRequest,
+    PasswordChangeStartResponse, PushRequest, PushResponse, RegisterFinishRequest,
+    RegisterStartRequest, RegisterStartResponse, RotateVaultRequest, RotateVaultResponse,
+    VaultHeader,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -171,4 +173,66 @@ pub(super) async fn delete_device(
         .call(move |connection| accounts::sign_out(connection, user.id, device))
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn password_change_start(
+    State(app): AppState,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Json(request): Json<PasswordChangeStartRequest>,
+) -> Result<Json<PasswordChangeStartResponse>, ApiError> {
+    let network = client_network(&app, &headers, peer);
+    app.limits
+        .check(LimitKey::SignIn(network), app.clock.now_ms())?;
+    accounts::start_password_change(&app, user, request)
+        .await
+        .map(Json)
+}
+
+pub(super) async fn password_change_finish(
+    State(app): AppState,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Json(request): Json<PasswordChangeFinishRequest>,
+) -> Result<StatusCode, ApiError> {
+    let network = client_network(&app, &headers, peer);
+    app.limits
+        .check(LimitKey::SignInFinish(network), app.clock.now_ms())?;
+    accounts::finish_password_change(&app, user, request).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn rotate_vault(
+    State(app): AppState,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Json(request): Json<RotateVaultRequest>,
+) -> Result<Json<RotateVaultResponse>, ApiError> {
+    let next_sign_in = if let Some(password_change) = &request.password_change {
+        let network = client_network(&app, &headers, peer);
+        app.limits
+            .check(LimitKey::SignInFinish(network), app.clock.now_ms())?;
+        Some(accounts::verify_password_change(
+            &app,
+            user,
+            password_change,
+        )?)
+    } else {
+        None
+    };
+    app.db
+        .call(move |connection| {
+            vaults::rotate_vault(
+                connection,
+                user.id,
+                user.session,
+                &request,
+                next_sign_in.as_deref(),
+            )
+        })
+        .await
+        .map(Json)
 }

@@ -14,7 +14,7 @@ use anyhow::Context;
 use axum::Router;
 use tokio::sync::{Semaphore, watch};
 
-use crate::accounts::{Nonces, PendingLogins, SignInSetup};
+use crate::accounts::{Nonces, PendingLogins, PendingPasswordChanges, SignInSetup};
 pub use crate::clock::Clock;
 pub use crate::config::Config;
 use crate::limits::Limits;
@@ -27,6 +27,7 @@ pub(crate) struct App {
     db: db::Db,
     sign_in: SignInSetup,
     pending_logins: PendingLogins,
+    pending_password_changes: PendingPasswordChanges,
     nonces: Nonces,
     limits: Limits,
     in_flight: Arc<Semaphore>,
@@ -49,6 +50,7 @@ impl Server {
             db: db::Db::new(connection),
             sign_in,
             pending_logins: PendingLogins::default(),
+            pending_password_changes: PendingPasswordChanges::default(),
             nonces: Nonces::default(),
             limits: Limits::default(),
             in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT_REQUESTS)),

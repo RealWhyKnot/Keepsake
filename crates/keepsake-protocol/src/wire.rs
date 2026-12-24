@@ -165,6 +165,50 @@ pub struct DevicesPage {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PasswordChangeStartRequest {
+    pub current_message: Blob,
+    pub next_message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordChangeStartResponse {
+    pub change_id: LoginId,
+    pub current_message: Blob,
+    pub next_message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordChangeFinishRequest {
+    pub change_id: LoginId,
+    pub current_message: Blob,
+    pub next_message: Blob,
+    #[serde(default)]
+    pub revoke_other_devices: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotateVaultRequest {
+    pub expected_header_rev: u64,
+    pub header: VaultHeader,
+    pub items: Vec<ItemPush>,
+    #[serde(default)]
+    pub revoke_other_devices: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_change: Option<PasswordChangeFinishRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotateVaultResponse {
+    pub latest_seq: u64,
+    pub header_rev: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Problem {
     #[serde(rename = "type")]
     pub kind: String,

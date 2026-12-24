@@ -79,6 +79,18 @@ export const write = async (changed: Saved): Promise<void> => {
   if (account !== undefined || entries.some(([name]) => name.startsWith("item:"))) self.postMessage({ change: "saved" });
 };
 
+export const replacePrefixed = async (prefix: string, changed: Saved): Promise<void> => {
+  const account = changed.account;
+  const sealed =
+    account === undefined ? undefined : check(isText, await askHost({ action: "protect", text: JSON.stringify(account) }), "the protected account");
+  const entries = Object.entries(changed);
+  await commit((store) => {
+    store.delete(IDBKeyRange.bound(prefix, prefix + "\uffff"));
+    for (const [name, value] of entries) store.put(name === "account" ? sealed : value, name);
+  });
+  self.postMessage({ change: "saved" });
+};
+
 export const readUnlocked = (): Promise<Unlocked | undefined> => Promise.resolve(unlocked === undefined ? undefined : structuredClone(unlocked));
 
 export const writeUnlocked = (next: Unlocked): Promise<void> => {

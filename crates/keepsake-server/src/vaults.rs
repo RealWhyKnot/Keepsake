@@ -2,9 +2,9 @@ use std::collections::HashSet;
 
 use keepsake_protocol::wire::{
     ChangesPage, ItemChange, ItemPush, LARGEST_ITEM_BYTES, LARGEST_PAGE_BYTES, LARGEST_PAGE_ITEMS,
-    PushResponse, VaultHeader,
+    PushResponse, RotateVaultRequest, RotateVaultResponse, VaultHeader,
 };
-use keepsake_protocol::{Blob, ItemId};
+use keepsake_protocol::{Blob, ItemId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use crate::db::DbError;
@@ -227,4 +227,119 @@ fn store_push(
 
 fn byte_count(bytes: &[u8]) -> u64 {
     u64::try_from(bytes.len()).expect("a slice length always fits in 64 bits")
+}
+
+fn validate_rotation_items(items: &[ItemPush]) -> Result<(u64, u64), ApiError> {
+    let item_count = u64::try_from(items.len()).unwrap_or(u64::MAX);
+    if item_count > MOST_ITEMS {
+        return Err(ApiError::VaultFull);
+    }
+    let mut seen_ids = HashSet::with_capacity(items.len());
+    let mut stored_bytes = 0_u64;
+    for push in items {
+        if !seen_ids.insert(push.id) {
+            return Err(ApiError::Invalid {
+                field: "items",
+                detail: "Each item can only appear once when rotating a vault.",
+            });
+        }
+        if push.rev != 1 {
+            return Err(ApiError::Invalid {
+                field: "rev",
+                detail: "Rotated items must start at revision 1.",
+            });
+        }
+        if push.blob.0.is_empty() || push.blob.0.len() > LARGEST_ITEM_BYTES {
+            return Err(ApiError::TooLarge);
+        }
+        stored_bytes = stored_bytes.saturating_add(byte_count(&push.blob.0));
+    }
+    if stored_bytes > MOST_STORED_BYTES {
+        return Err(ApiError::VaultFull);
+    }
+    Ok((item_count, stored_bytes))
+}
+
+pub(crate) fn rotate_vault(
+    connection: &mut Connection,
+    user_id: i64,
+    current_session: SessionId,
+    request: &RotateVaultRequest,
+    next_sign_in: Option<&[u8]>,
+) -> Result<RotateVaultResponse, ApiError> {
+    if !request.header.is_well_formed() || request.header.rev != 1 {
+        return Err(ApiError::Invalid {
+            field: "header",
+            detail: "A rotated vault header must start at revision 1 with safe key settings.",
+        });
+    }
+    let (item_count, stored_bytes) = validate_rotation_items(&request.items)?;
+    let header_text =
+        serde_json::to_string(&request.header).or(Err(DbError::Corrupt("a vault header")))?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let previous = read_header(&transaction, user_id)?;
+    if previous.rev != request.expected_header_rev {
+        return Err(ApiError::Outdated);
+    }
+    if previous.vault_id == request.header.vault_id {
+        return Err(ApiError::Invalid {
+            field: "header",
+            detail: "A rotated vault must use a fresh vault identifier.",
+        });
+    }
+    if let Some(sign_in) = next_sign_in {
+        let updated = transaction.execute(
+            "UPDATE users SET sign_in = ?2 WHERE id = ?1",
+            params![user_id, sign_in],
+        )?;
+        if updated != 1 {
+            return Err(ApiError::SignedOut);
+        }
+    }
+    transaction.execute("DELETE FROM items WHERE user_id = ?1", params![user_id])?;
+    let mut seq = 0_u64;
+    for push in &request.items {
+        seq = seq.checked_add(1).ok_or(ApiError::VaultFull)?;
+        transaction
+            .prepare_cached(
+                "INSERT INTO items (user_id, id, rev, seq, blob) VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![
+                user_id,
+                push.id.as_bytes(),
+                push.rev,
+                seq,
+                push.blob.0
+            ])?;
+    }
+    transaction.execute(
+        "UPDATE vaults
+         SET header = ?2, header_rev = ?3, latest_seq = ?4, item_count = ?5, stored_bytes = ?6
+         WHERE user_id = ?1",
+        params![
+            user_id,
+            header_text,
+            request.header.rev,
+            seq,
+            item_count,
+            stored_bytes
+        ],
+    )?;
+    if request.revoke_other_devices {
+        transaction.execute(
+            "DELETE FROM sessions WHERE user_id = ?1 AND id != ?2",
+            params![user_id, current_session.as_bytes()],
+        )?;
+    }
+    transaction.commit()?;
+    tracing::info!(
+        session = %current_session,
+        item_count,
+        revoke_other_devices = request.revoke_other_devices,
+        "vault key rotated"
+    );
+    Ok(RotateVaultResponse {
+        latest_seq: seq,
+        header_rev: request.header.rev,
+    })
 }

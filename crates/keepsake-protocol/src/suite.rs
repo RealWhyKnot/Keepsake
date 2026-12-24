@@ -6,6 +6,7 @@ use opaque_ke::{CipherSuite, Ristretto255, TripleDh};
 use sha2::Sha512;
 
 use crate::framing::framed;
+use crate::id::SessionId;
 use crate::signing::PUBLIC_KEY_BYTES;
 
 pub const SERVER_IDENTITY: &[u8] = b"keepsake";
@@ -52,4 +53,9 @@ pub fn sign_in_context(device_public_key: &[u8; PUBLIC_KEY_BYTES], device_name: 
         "keepsake/v1/sign-in",
         &[device_public_key, device_name.as_bytes()],
     )
+}
+
+#[must_use]
+pub fn password_change_context(session: SessionId) -> Vec<u8> {
+    framed("keepsake/v1/password-change", &[session.as_bytes()])
 }

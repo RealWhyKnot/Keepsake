@@ -9,7 +9,10 @@ pub use self::record::{CachedItem, CachedVersion, EntrySummary, GroupSummary};
 use self::record::{Draft, Record, Synced};
 use crate::content::{Content, Entry, EntryData, Group, merge, open_item, seal_item};
 use crate::error::CoreError;
-use crate::header::{VaultKey, local_state_tag, verify_header, verify_local_state_tag};
+use crate::header::{
+    KdfStrength, VaultKey, create_vault, local_state_tag, verify_header, verify_local_state_tag,
+};
+use crate::secrets::SecretKey;
 
 pub struct Vault {
     id: VaultId,
@@ -365,6 +368,20 @@ impl Vault {
         Ok(record.cached(id))
     }
 
+    pub fn rotate(
+        &self,
+        new_master_password: &str,
+        new_secret_key: &SecretKey,
+        strength: KdfStrength,
+    ) -> Result<RotatedVault, CoreError> {
+        rotate_contents(
+            self.contents(),
+            new_master_password,
+            new_secret_key,
+            strength,
+        )
+    }
+
     fn content(&self, id: ItemId) -> Option<&Content> {
         self.records.get(&id).and_then(Record::content)
     }
@@ -381,6 +398,46 @@ impl Vault {
     fn open(&self, id: ItemId, rev: u64, blob: &Blob) -> Result<Content, CoreError> {
         open_item(&self.key, self.id, id, rev, blob)
     }
+}
+
+pub struct RotatedVault {
+    pub header: VaultHeader,
+    pub key: VaultKey,
+    pub pushes: Vec<ItemPush>,
+    pub cached: Vec<CachedItem>,
+}
+
+pub fn rotate_contents<'a>(
+    contents: impl IntoIterator<Item = (ItemId, &'a Content)>,
+    new_master_password: &str,
+    new_secret_key: &SecretKey,
+    strength: KdfStrength,
+) -> Result<RotatedVault, CoreError> {
+    let (header, key) = create_vault(new_master_password, new_secret_key, strength)?;
+    let mut pushes = Vec::new();
+    let mut cached = Vec::new();
+    for (id, content) in contents {
+        if matches!(content, Content::Deleted { .. }) {
+            continue;
+        }
+        let blob = seal_item(&key, header.vault_id, id, 1, content)?;
+        pushes.push(ItemPush {
+            id,
+            rev: 1,
+            blob: blob.clone(),
+        });
+        cached.push(CachedItem {
+            id,
+            synced: Some(CachedVersion { rev: 1, blob }),
+            draft: None,
+        });
+    }
+    Ok(RotatedVault {
+        header,
+        key,
+        pushes,
+        cached,
+    })
 }
 
 enum Staged {

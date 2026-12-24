@@ -127,9 +127,9 @@ pub(crate) fn sign_in_password(password: &str, secret_key: &SecretKey) -> Zeroiz
     Zeroizing::new(mac.finalize().into_bytes().into())
 }
 
-pub fn check_master_password(master_password: &str) -> Result<(), CoreError> {
-    let master = normalized(master_password);
-    let length = master.chars().count();
+fn check_password_length(password: &str) -> Result<Zeroizing<String>, CoreError> {
+    let clean = normalized(password);
+    let length = clean.chars().count();
     if length < SHORTEST_PASSWORD {
         return Err(CoreError::ShortPassword {
             shortest: SHORTEST_PASSWORD,
@@ -140,24 +140,22 @@ pub fn check_master_password(master_password: &str) -> Result<(), CoreError> {
             longest: LONGEST_PASSWORD,
         });
     }
+    Ok(clean)
+}
+
+pub fn check_master_password(master_password: &str) -> Result<(), CoreError> {
+    let _ = check_password_length(master_password)?;
+    Ok(())
+}
+
+pub fn check_server_password(server_password: &str) -> Result<(), CoreError> {
+    let _ = check_password_length(server_password)?;
     Ok(())
 }
 
 pub fn check_new_passwords(server_password: &str, master_password: &str) -> Result<(), CoreError> {
-    let server = normalized(server_password);
-    let master = normalized(master_password);
-    let server_length = server.chars().count();
-    let master_length = master.chars().count();
-    if server_length < SHORTEST_PASSWORD || master_length < SHORTEST_PASSWORD {
-        return Err(CoreError::ShortPassword {
-            shortest: SHORTEST_PASSWORD,
-        });
-    }
-    if server_length > LONGEST_PASSWORD || master_length > LONGEST_PASSWORD {
-        return Err(CoreError::LongPassword {
-            longest: LONGEST_PASSWORD,
-        });
-    }
+    let server = check_password_length(server_password)?;
+    let master = check_password_length(master_password)?;
     if server == master {
         return Err(CoreError::ReusedPassword);
     }

@@ -8,7 +8,7 @@ import { type Child, clearSecret, confirmSignOut, element, field, form, messageO
 const LOCK_CHOICES = [1, 5, 10, 30, 60, 240];
 
 const section = (title: string, ...children: Child[]): HTMLElement => element("section", {}, element("h3", {}, title), ...children);
-const fold = (title: string, isOpen: boolean, ...children: Child[]): HTMLElement =>
+const fold = (title: string, isOpen: boolean, ...children: Child[]): HTMLDetailsElement =>
   element("details", { open: isOpen }, element("summary", {}, title), ...children);
 
 const newPassword = (): HTMLInputElement => element("input", { type: "password", required: true, minlength: "12", autocomplete: "off" });
@@ -69,6 +69,125 @@ const devices = (): HTMLElement => {
   };
   refresh().catch(report);
   return section("Devices", list);
+};
+
+const runPasswordStep = (step: string, body: string): Promise<string> => {
+  if (step !== "startPasswordChange") return Promise.reject(new Error("Unexpected password step."));
+  return ask("startPasswordChange", { body });
+};
+
+const changeServerPassword = (): HTMLElement => {
+  const current = element("input", { type: "password", required: true, autocomplete: "off", "data-field": "current-server-password" });
+  const next = newPassword();
+  const repeated = newPassword();
+  const revoke = element("input", { type: "checkbox", checked: true });
+  const save = async (): Promise<void> => {
+    if (next.value !== repeated.value) throw new Error("The two new server passwords don't match.");
+    const info = await ask("rotationInfo");
+    const finishBody = await runKeyJob(
+      "changeServerPassword",
+      {
+        username: info.username,
+        currentServerPassword: current.value,
+        nextServerPassword: next.value,
+        secretKey: info.secretKey,
+        sessionId: info.sessionId,
+        revokeOtherDevices: revoke.checked,
+      },
+      runPasswordStep
+    );
+    await ask("finishPasswordChange", { body: finishBody });
+    for (const input of [current, next, repeated]) clearSecret(input);
+    tell("Server password changed");
+  };
+  const revokeField = element("label", { class: "choice" }, revoke, "Sign out other devices");
+  const fields = [
+    secretField("Current server password", current),
+    secretField("New server password", next),
+    secretField("New server password again", repeated),
+    revokeField,
+  ];
+  return fold("Change server password", false, form("Change server password", fields, save));
+};
+
+const replaceVaultKey = (state: VaultState, changed: () => Promise<void>): HTMLElement => {
+  const currentServer = element("input", { type: "password", required: true, autocomplete: "off", "data-field": "rotate-current-server-password" });
+  const nextServer = newPassword();
+  const currentMaster = element("input", { type: "password", required: true, autocomplete: "off", "data-field": "rotate-current-master-password" });
+  const nextMaster = newPassword();
+  const savedCheck = element("input", { type: "checkbox", required: true });
+  const keySlot = element("div", {});
+  let generatedKey = "";
+  const prepareKey = async (): Promise<void> => {
+    if (generatedKey !== "") return;
+    generatedKey = await runKeyJob("newSecretKey", undefined);
+    if (!keySlot.isConnected) return;
+    keySlot.replaceChildren(
+      element("output", { class: "secret-key" }, generatedKey),
+      element(
+        "div",
+        { class: "actions" },
+        textButton("Copy", () => copy(generatedKey, "New Secret Key")),
+        saveRecovery(state.server, state.username, generatedKey)
+      )
+    );
+  };
+  const rotate = async (): Promise<void> => {
+    if (generatedKey === "") throw new Error("Generate and save your new Secret Key first.");
+    const info = await ask("rotationInfo");
+    const rotated = await runKeyJob(
+      "rotateVault",
+      {
+        username: info.username,
+        headers: info.headers,
+        contents: info.contents,
+        currentSecretKey: info.secretKey,
+        currentMasterPassword: currentMaster.value,
+        currentServerPassword: currentServer.value,
+        newMasterPassword: nextMaster.value,
+        newSecretKey: generatedKey,
+        nextServerPassword: nextServer.value,
+        sessionId: info.sessionId,
+      },
+      runPasswordStep
+    );
+    await ask("commitRotation", {
+      header: rotated.header,
+      key: rotated.key,
+      secretKey: generatedKey,
+      pushes: rotated.pushes,
+      cached: rotated.cached,
+      revokeOtherDevices: true,
+      passwordChange: rotated.passwordChange,
+    });
+    for (const input of [currentServer, nextServer, currentMaster, nextMaster]) clearSecret(input);
+    savedCheck.checked = false;
+    generatedKey = "";
+    keySlot.replaceChildren();
+    tell("Vault key replaced and other devices signed out");
+    await changed();
+  };
+  const details = fold(
+    "Replace vault key",
+    false,
+    element("p", { class: "muted" }, "Re-encrypts every item with a new key, replaces your Secret Key, and signs out other devices."),
+    keySlot,
+    form(
+      "Replace vault key",
+      [
+        secretField("Current server password", currentServer),
+        secretField("New server password", nextServer),
+        secretField("Current master password", currentMaster),
+        secretField("New master password", nextMaster),
+        element("label", { class: "choice" }, savedCheck, "I saved the new Secret Key"),
+      ],
+      rotate
+    )
+  );
+  details.addEventListener("toggle", () => {
+    if (details.open) prepareKey().catch(report);
+  });
+  return details;
 };
 
 const changePassword = (): HTMLElement => {
@@ -176,7 +295,9 @@ export const openSettings = (state: VaultState, part: SettingsPart, changed: () 
     "Account",
     element("p", { class: "muted" }, `${state.username} on ${new URL(state.server).host}`),
     secretKey(state),
-    changePassword()
+    changePassword(),
+    changeServerPassword(),
+    replaceVaultKey(state, changed)
   );
   const dialog = showDialog("Settings", section("Security", autoLock(state)), account, devices(), files, signOut);
 };

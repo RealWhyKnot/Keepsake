@@ -1,5 +1,6 @@
 mod invites;
 mod login;
+mod password;
 mod register;
 mod requests;
 mod sessions;
@@ -7,6 +8,9 @@ mod setup;
 
 pub(crate) use invites::{create_invite, prune_expired_invites, revoke_all_invites};
 pub(crate) use login::{PendingLogins, finish_login, start_login};
+pub(crate) use password::{
+    PendingPasswordChanges, finish_password_change, start_password_change, verify_password_change,
+};
 pub(crate) use register::{finish_registration, start_registration};
 pub(crate) use requests::{Nonces, SignedInUser, find_signer, prune_expired_nonces};
 pub(crate) use sessions::{list_devices, sign_out, sign_out_everywhere};

@@ -1,10 +1,11 @@
 use keepsake_protocol::wire::{
     LoginFinishRequest, LoginFinishResponse, LoginStartRequest, LoginStartResponse,
+    PasswordChangeFinishRequest, PasswordChangeStartRequest, PasswordChangeStartResponse,
     RegisterFinishRequest, RegisterStartRequest, RegisterStartResponse,
 };
 use keepsake_protocol::{
     Blob, DeviceKey, OsRandom, RequestParts, SERVER_IDENTITY, SessionId, Suite, VaultId, framed,
-    sign_in_context,
+    password_change_context, sign_in_context,
 };
 use opaque_ke::errors::ProtocolError;
 use opaque_ke::{
@@ -16,7 +17,7 @@ use zeroize::Zeroizing;
 use crate::error::CoreError;
 use crate::header::VaultKey;
 use crate::seal::{open, seal};
-use crate::secrets::{SecretKey, sign_in_password};
+use crate::secrets::{SecretKey, check_server_password, sign_in_password};
 
 const LONGEST_USERNAME: usize = 64;
 const SESSION_BYTES: usize = 16;
@@ -219,6 +220,90 @@ impl SignedIn {
                 })
             })
             .ok_or(CoreError::WrongCredentials)
+    }
+}
+
+pub struct PasswordChangeAttempt {
+    login_state: ClientLogin<Suite>,
+    registration_state: ClientRegistration<Suite>,
+    username: String,
+    current_stretched: Zeroizing<[u8; 32]>,
+    next_stretched: Zeroizing<[u8; 32]>,
+}
+
+impl PasswordChangeAttempt {
+    pub fn start(
+        username: &str,
+        current_server_password: &str,
+        current_secret_key: &SecretKey,
+        next_server_password: &str,
+        next_secret_key: &SecretKey,
+    ) -> Result<(Self, PasswordChangeStartRequest), CoreError> {
+        let username = check_username(username)?;
+        check_server_password(next_server_password)?;
+        let current_stretched = sign_in_password(current_server_password, current_secret_key);
+        let next_stretched = sign_in_password(next_server_password, next_secret_key);
+        let started_login =
+            ClientLogin::<Suite>::start(&mut OsRandom, current_stretched.as_slice())
+                .or(Err(CoreError::BadServerMessage))?;
+        let started_registration =
+            ClientRegistration::<Suite>::start(&mut OsRandom, next_stretched.as_slice())
+                .or(Err(CoreError::BadServerMessage))?;
+        let request = PasswordChangeStartRequest {
+            current_message: Blob(started_login.message.serialize().to_vec()),
+            next_message: Blob(started_registration.message.serialize().to_vec()),
+        };
+        let attempt = Self {
+            login_state: started_login.state,
+            registration_state: started_registration.state,
+            username,
+            current_stretched,
+            next_stretched,
+        };
+        Ok((attempt, request))
+    }
+
+    pub fn finish(
+        self,
+        session: SessionId,
+        response: &PasswordChangeStartResponse,
+        revoke_other_devices: bool,
+    ) -> Result<PasswordChangeFinishRequest, CoreError> {
+        let current_response =
+            CredentialResponse::<Suite>::deserialize(&response.current_message.0)
+                .or(Err(CoreError::BadServerMessage))?;
+        let next_response = RegistrationResponse::<Suite>::deserialize(&response.next_message.0)
+            .or(Err(CoreError::BadServerMessage))?;
+        let context = password_change_context(session);
+        let login_parameters =
+            ClientLoginFinishParameters::new(Some(&context), identifiers(&self.username), None);
+        let finished_login = self
+            .login_state
+            .finish(
+                &mut OsRandom,
+                self.current_stretched.as_slice(),
+                current_response,
+                login_parameters,
+            )
+            .map_err(|error| match error {
+                ProtocolError::InvalidLoginError => CoreError::SignInRefused,
+                _ => CoreError::BadServerMessage,
+            })?;
+        let finished_registration = self
+            .registration_state
+            .finish(
+                &mut OsRandom,
+                self.next_stretched.as_slice(),
+                next_response,
+                ClientRegistrationFinishParameters::new(identifiers(&self.username), None),
+            )
+            .or(Err(CoreError::BadServerMessage))?;
+        Ok(PasswordChangeFinishRequest {
+            change_id: response.change_id,
+            current_message: Blob(finished_login.message.serialize().to_vec()),
+            next_message: Blob(finished_registration.message.serialize().to_vec()),
+            revoke_other_devices,
+        })
     }
 }
 

@@ -1,8 +1,9 @@
 use keepsake_core::{
-    KdfStrength, LoginAttempt, RegistrationAttempt, SecretKey, SignedIn, VaultKey,
-    check_new_passwords, create_vault, rewrap_vault, unlock_vault,
+    Content, KdfStrength, LoginAttempt, PasswordChangeAttempt, RegistrationAttempt, SecretKey,
+    SignedIn, VaultKey, check_new_passwords, create_vault, rewrap_vault, rotate_contents,
+    unlock_vault,
 };
-use keepsake_protocol::{DeviceKey, VaultId};
+use keepsake_protocol::{DeviceKey, ItemId, SessionId, VaultId};
 use wasm_bindgen::JsError;
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -62,6 +63,88 @@ pub fn rewrap(
         KdfStrength::STANDARD,
     )?;
     write(&header)
+}
+
+#[wasm_bindgen(getter_with_clone)]
+pub struct RotatedVault {
+    pub header: String,
+    pub key: Vec<u8>,
+    pub pushes: String,
+    pub cached: String,
+}
+
+#[wasm_bindgen(js_name = rotateVault)]
+pub fn rotate_vault(
+    contents: &str,
+    new_master_password: &str,
+    new_secret_key: &str,
+) -> Result<RotatedVault, JsError> {
+    let contents: Vec<(ItemId, Content)> = read(contents)?;
+    let secret_key = SecretKey::parse(new_secret_key)?;
+    let rotated = rotate_contents(
+        contents.iter().map(|(id, content)| (*id, content)),
+        new_master_password,
+        &secret_key,
+        KdfStrength::STANDARD,
+    )?;
+    Ok(RotatedVault {
+        header: write(&rotated.header)?,
+        key: rotated.key.as_bytes().to_vec(),
+        pushes: write(&rotated.pushes)?,
+        cached: write(&rotated.cached)?,
+    })
+}
+
+#[wasm_bindgen]
+pub struct PasswordChange {
+    attempt: PasswordChangeAttempt,
+    request: String,
+}
+
+#[wasm_bindgen]
+impl PasswordChange {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        username: &str,
+        current_server_password: &str,
+        current_secret_key: &str,
+        next_server_password: &str,
+        next_secret_key: &str,
+    ) -> Result<Self, JsError> {
+        let current_secret = SecretKey::parse(current_secret_key)?;
+        let next_secret = SecretKey::parse(next_secret_key)?;
+        let (attempt, request) = PasswordChangeAttempt::start(
+            username,
+            current_server_password,
+            &current_secret,
+            next_server_password,
+            &next_secret,
+        )?;
+        Ok(Self {
+            attempt,
+            request: write(&request)?,
+        })
+    }
+
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn request(&self) -> String {
+        self.request.clone()
+    }
+
+    pub fn finish(
+        self,
+        session: &str,
+        response: &str,
+        revoke_other_devices: bool,
+    ) -> Result<String, JsError> {
+        let session: SessionId = session.parse()?;
+        write(
+            &self
+                .attempt
+                .finish(session, &read(response)?, revoke_other_devices)?,
+        )
+    }
 }
 
 #[wasm_bindgen]
