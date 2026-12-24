@@ -59,7 +59,8 @@ const verifyAndTag = async (account: Account, header: string, keyBytes: number[]
   try {
     vault = OpenVault.load(header, key, BigInt(cursor), JSON.stringify(items));
     signIn = DeviceSignIn.open(key, vaultId, account.username, account.signIn);
-    if (existingTag !== undefined) {
+    if (shouldVerifyExistingTag) {
+      if (existingTag === undefined) throw new Error("The saved vault metadata on this device was modified.");
       const activeHeader = account.headers[0];
       if (activeHeader !== undefined && activeHeader !== header) {
         const previous = OpenVault.load(activeHeader, key, BigInt(cursor), "[]");
@@ -147,7 +148,8 @@ const handlers: Pick<Handlers, VaultRequest> = {
     return decode(isDevicesPage, page, "the devices").items;
   },
   removeDevice: async ({ id }) => {
-    await callSigned(await requireSession(), { method: "DELETE", path: `/api/v1/devices/${encodeURIComponent(id)}` });
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new Error("Invalid device identifier.");
+    await callSigned(await requireSession(), { method: "DELETE", path: `/api/v1/devices/${id}` });
   },
   replaceHeader: async ({ header }) => {
     const session = await requireSession();

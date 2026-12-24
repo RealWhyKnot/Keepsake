@@ -46,7 +46,8 @@ const restore = async (generation: number, abort: AbortController): Promise<Sess
   let signIn: DeviceSignIn | undefined;
   try {
     vault = OpenVault.load(header, key, BigInt(cursor), JSON.stringify(items));
-    if (stateTag !== undefined) vault.verifyStateTag(account.server, account.username, stateTag);
+    if (stateTag === undefined) throw new Error("The saved vault metadata on this device was modified.");
+    vault.verifyStateTag(account.server, account.username, stateTag);
     signIn = DeviceSignIn.open(key, vaultId, account.username, account.signIn);
     if (lockDepth > 0 || generation !== activeGeneration || abort.signal.aborted) {
       vault.free();

@@ -3,13 +3,21 @@ export type FillOutcome = "filled" | "moved" | "no-fields";
 
 export const fillPage = (expectedOrigin: string, login: Login): FillOutcome => {
   if (location.origin !== expectedOrigin || window.top !== window) return "moved";
-  const isSafeForm = (field: HTMLInputElement): boolean => {
-    const rawAction = field.form?.getAttribute("action");
+  const isSafeTarget = (rawAction: string | null | undefined): boolean => {
     if (rawAction === undefined || rawAction === null || rawAction.trim() === "") return true;
     if (!URL.canParse(rawAction, location.href)) return false;
     const action = new URL(rawAction, location.href);
     if (action.protocol !== "https:" && action.protocol !== "http:") return false;
     return !(location.protocol === "https:" && action.protocol === "http:");
+  };
+  const isSafeForm = (field: HTMLInputElement): boolean => {
+    const form = field.form;
+    if (form === null) return true;
+    if (!isSafeTarget(form.getAttribute("action"))) return false;
+    for (const submitter of document.querySelectorAll<HTMLButtonElement | HTMLInputElement>("[formaction]")) {
+      if (submitter.form === form && !isSafeTarget(submitter.getAttribute("formaction"))) return false;
+    }
+    return true;
   };
   const isUsable = (field: HTMLInputElement): boolean => {
     const box = field.getBoundingClientRect();

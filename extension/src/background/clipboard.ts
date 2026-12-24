@@ -6,13 +6,17 @@ export const clearClipboardLater = (): Promise<void> => chrome.alarms.create(CLE
 export const isClearAlarm = (alarm: chrome.alarms.Alarm): boolean => alarm.name === CLEAR_ALARM;
 
 export const clearClipboard = async (): Promise<void> => {
-  if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument();
-  await chrome.offscreen.createDocument({
-    url: "clipboard.html",
-    reasons: [chrome.offscreen.Reason.CLIPBOARD],
-    justification: "Clears a copied password from the clipboard.",
-  });
-  await chrome.offscreen.closeDocument();
+  if (typeof chrome.offscreen !== "undefined") {
+    if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument();
+    await chrome.offscreen.createDocument({
+      url: "clipboard.html",
+      reasons: [chrome.offscreen.Reason.CLIPBOARD],
+      justification: "Clears a copied password from the clipboard.",
+    });
+    await chrome.offscreen.closeDocument();
+    return;
+  }
+  await navigator.clipboard.writeText(" ");
 };
 
 export const clearClipboardIfPending = async (): Promise<void> => {
