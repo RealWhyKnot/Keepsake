@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.whyknot.keepsake" android:versionCode="1" android:versionName="0.1.0">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application
+    android:label="Keepsake"
+    android:icon="@mipmap/keepsake"
+    android:theme="@style/Keepsake"
+    android:allowBackup="false"
+    android:dataExtractionRules="@xml/no_backup"
+    android:fullBackupContent="false"
+    android:usesCleartextTraffic="false"
+    android:allowClearUserData="true">
+    <activity
+      android:name="dev.whyknot.keepsake.VaultActivity"
+      android:exported="true"
+      android:launchMode="singleTask"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+      android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

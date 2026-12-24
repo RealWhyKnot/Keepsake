@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Keepsake",
+  "version": "0.1.0",
+  "description": "Your passwords, on your own server.",
+  "minimum_chrome_version": "123",
+  "permissions": ["activeTab", "alarms", "clipboardWrite", "idle", "offscreen", "scripting", "storage", "unlimitedStorage"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Keepsake", "default_popup": "app.html?view=popup" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+L", "mac": "Command+Shift+L" }
+    }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  }
+}

@@ -1,0 +1,17 @@
+target/
+dist/
+node_modules/
+extension/dist/
+extension/src/generated/
+*.db
+*.db-wal
+*.db-shm
+*.kdbx
+.env
+src/Keepsake/bin/
+src/Keepsake/obj/
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.dpapi

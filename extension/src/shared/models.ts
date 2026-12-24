@@ -1,0 +1,80 @@
+import { type Guarded, isCount, isFlag, isText, listOf, maybe, oneOf, shape } from "./shape.ts";
+
+export const isCustomField = shape({ name: isText, value: isText, isHidden: isFlag });
+
+export const isEntryData = shape({
+  title: isText,
+  username: isText,
+  password: isText,
+  urls: listOf(isText),
+  notes: isText,
+  otp: isText,
+  tags: listOf(isText),
+  custom: listOf(isCustomField),
+});
+export type EntryData = Guarded<typeof isEntryData>;
+
+export const isEntry = shape({
+  data: isEntryData,
+  group: maybe(isText),
+  createdAtMs: isCount,
+  modifiedAtMs: isCount,
+  history: listOf(shape({ modifiedAtMs: isCount, data: isEntryData })),
+});
+export type Entry = Guarded<typeof isEntry>;
+
+export const isEntrySummary = shape({
+  id: isText,
+  title: isText,
+  username: isText,
+  urls: listOf(isText),
+  tags: listOf(isText),
+  group: maybe(isText),
+  modifiedAtMs: isCount,
+  hasPassword: isFlag,
+  hasOtp: isFlag,
+});
+export type EntrySummary = Guarded<typeof isEntrySummary>;
+
+export const isGroupSummary = shape({ id: isText, name: isText, parent: maybe(isText) });
+export type GroupSummary = Guarded<typeof isGroupSummary>;
+
+export const isCachedItem = shape({
+  id: isText,
+  synced: maybe(shape({ rev: isCount, blob: isText })),
+  draft: maybe(isText),
+});
+export type CachedItem = Guarded<typeof isCachedItem>;
+
+export const isOneTimeCode = shape({ code: isText, expiresInSecs: isCount, periodSecs: isCount });
+export type OneTimeCode = Guarded<typeof isOneTimeCode>;
+
+export const isDevice = shape({ id: isText, name: isText, createdAtMs: isCount, lastSeenAtMs: isCount, isCurrent: isFlag });
+export type Device = Guarded<typeof isDevice>;
+
+export const isImportReport = shape({ entries: isCount, groups: isCount, skippedAttachments: isCount, skippedInRecycleBin: isCount });
+export type ImportReport = Guarded<typeof isImportReport>;
+
+export const isAccount = shape({
+  server: isText,
+  username: isText,
+  secretKey: isText,
+  headers: listOf(isText),
+  signIn: isText,
+});
+export type Account = Guarded<typeof isAccount>;
+
+const isSyncState = oneOf(["idle", "offline", "stopped"]);
+
+export const isSyncStatus = shape({ sync: isSyncState, problem: isText });
+export type SyncStatus = Guarded<typeof isSyncStatus>;
+
+export const isVaultState = shape({
+  lock: oneOf(["new", "locked", "open"]),
+  username: isText,
+  server: isText,
+  sync: isSyncState,
+  problem: isText,
+  autoLockMinutes: isCount,
+});
+export type VaultState = Guarded<typeof isVaultState>;

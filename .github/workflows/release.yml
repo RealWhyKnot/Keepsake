@@ -1,0 +1,446 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to publish (vYYYY.M.D.N or vYYYY.M.D.N-beta)
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate ${{ inputs.tag || github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve tag
+        id: tag
+        uses: RealWhyKnot/workflows/resolve-tag@v1
+        with:
+          tag: ${{ inputs.tag || github.ref_name }}
+          tag-pattern: '^v\d{4}\.\d+\.\d+\.\d+(-beta)?$'
+
+      - name: Check the day's sequence
+        uses: RealWhyKnot/workflows/version-sequence@v1
+        with:
+          tag: ${{ steps.tag.outputs.tag }}
+
+  server:
+    name: Build Linux server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: validate
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Install musl tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: Set up Rust
+        uses: RealWhyKnot/workflows/setup-rust@v1
+        with:
+          targets: x86_64-unknown-linux-musl
+          cache-key: cargo-server-linux-x64
+
+      - name: Build static server binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --locked --target x86_64-unknown-linux-musl -p keepsake-server --bin keepsake-server
+
+      - name: Package server archive
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $name = "keepsake-server-$($env:VERSION)-linux-x64"
+          $stage = Join-Path 'dist' $name
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item 'target/x86_64-unknown-linux-musl/release/keepsake-server' $stage
+          Copy-Item 'Containerfile', 'LICENSE', 'NOTICE.md', 'README.md' $stage
+          tar -czf "dist/$name.tar.gz" -C $stage .
+          if ($LASTEXITCODE -ne 0) { throw "tar failed ($LASTEXITCODE)" }
+
+      - name: Checksums
+        uses: RealWhyKnot/workflows/checksums@v1
+        with:
+          archives: dist/*.tar.gz
+          contents: dist/keepsake-server-${{ needs.validate.outputs.version }}-linux-x64
+
+      - name: Upload server artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-server
+          path: |
+            dist/*.tar.gz
+            dist/*.integrity.tsv
+          retention-days: 3
+
+  desktop-and-extension:
+    name: Build Windows app and extension
+    runs-on: windows-latest
+    timeout-minutes: 60
+    needs: validate
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Set up Rust
+        uses: RealWhyKnot/workflows/setup-rust@v1
+        with:
+          targets: wasm32-unknown-unknown
+          cache-key: cargo-client-win-x64
+
+      - name: Install wasm-bindgen-cli
+        shell: pwsh
+        run: |
+          $cargoToml = Get-Content -LiteralPath 'Cargo.toml' -Raw
+          if ($cargoToml -notmatch 'wasm-bindgen\s*=\s*"=([^"]+)"') {
+            throw 'Could not read wasm-bindgen version from Cargo.toml.'
+          }
+          $bindgenVersion = $Matches[1]
+          cargo install wasm-bindgen-cli --version $bindgenVersion --locked
+          if ($LASTEXITCODE -ne 0) { throw "wasm-bindgen-cli install failed ($LASTEXITCODE)" }
+
+      - name: Install Node dependencies
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed ($LASTEXITCODE)" }
+
+      - name: Build and package extension and Windows app
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $numeric = ($env:VERSION -split '-')[0]
+          node extension/tools/build.ts --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "extension build failed ($LASTEXITCODE)" }
+          Copy-Item 'NOTICE.md' 'extension/dist/release/NOTICE.md'
+
+          node extension/tools/build.ts --apps
+          if ($LASTEXITCODE -ne 0) { throw "client build failed ($LASTEXITCODE)" }
+
+          $winStage = Join-Path 'dist' "keepsake-$($env:VERSION)-win-x64"
+          dotnet publish src/Keepsake/Keepsake.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None "-p:Version=$numeric" "-p:FileVersion=$numeric" "-p:AssemblyVersion=$numeric" "-p:InformationalVersion=$($env:VERSION)" -o $winStage
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+          Copy-Item 'LICENSE', 'NOTICE.md' $winStage
+
+          $outDir = Join-Path 'dist' 'release'
+          New-Item -ItemType Directory -Force $outDir | Out-Null
+          Compress-Archive -Path 'extension/dist/release/*' -DestinationPath (Join-Path $outDir "keepsake-$($env:VERSION)-extension.zip") -Force
+          Compress-Archive -Path "$winStage/*" -DestinationPath (Join-Path $outDir "keepsake-$($env:VERSION)-win-x64.zip") -Force
+
+      - name: Checksum extension
+        uses: RealWhyKnot/workflows/checksums@v1
+        with:
+          archives: dist/release/keepsake-${{ needs.validate.outputs.version }}-extension.zip
+          contents: extension/dist/release
+
+      - name: Checksum Windows archive
+        uses: RealWhyKnot/workflows/checksums@v1
+        with:
+          archives: dist/release/keepsake-${{ needs.validate.outputs.version }}-win-x64.zip
+          contents: dist/keepsake-${{ needs.validate.outputs.version }}-win-x64
+
+      - name: Upload Windows and extension artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-desktop-and-extension
+          path: |
+            dist/release/*.zip
+            dist/release/*.integrity.tsv
+          retention-days: 3
+
+      - name: Upload shared client bundle for Android
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keepsake-client
+          path: dist/client
+          retention-days: 1
+
+  android:
+    name: Build signed Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [validate, desktop-and-extension]
+    permissions:
+      contents: read
+    steps:
+      - name: Check Android signing secrets
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEEPSAKE_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEEPSAKE_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_B64}" ] && [ -n "${KEYSTORE_PASSWORD}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping signed Android APK because KEEPSAKE_ANDROID_KEYSTORE_B64 and KEEPSAKE_ANDROID_PASSWORD secrets are not configured."
+          fi
+
+      - name: Checkout
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Download shared client bundle
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: keepsake-client
+          path: dist/client
+
+      - name: Set up Node.js
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Set up Java
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK 36
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          { yes || true; } | "${sdkmanager}" --licenses >/dev/null
+          "${sdkmanager}" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and sign APK
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          KEYSTORE_B64: ${{ secrets.KEEPSAKE_ANDROID_KEYSTORE_B64 }}
+          KEEPSAKE_ANDROID_PASSWORD: ${{ secrets.KEEPSAKE_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="${RUNNER_TEMP}/keepsake-release.keystore"
+          printf '%s' "${KEYSTORE_B64}" | base64 --decode > "${keystore}"
+          chmod 600 "${keystore}"
+          KEEPSAKE_ANDROID_KEYSTORE="${keystore}" node extension/tools/android.ts --version "${VERSION}"
+          mkdir -p dist/release
+          cp dist/android/Keepsake.apk "dist/release/keepsake-${VERSION}-android.apk"
+
+      - name: Clean up signing keystore
+        if: always() && steps.signing.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f "${RUNNER_TEMP}/keepsake-release.keystore"
+
+      - name: Checksum APK
+        if: steps.signing.outputs.enabled == 'true'
+        uses: RealWhyKnot/workflows/checksums@v1
+        with:
+          archives: dist/release/keepsake-${{ needs.validate.outputs.version }}-android.apk
+
+      - name: Upload Android artifact
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android
+          path: |
+            dist/release/*.apk
+            dist/release/*.integrity.tsv
+          retention-days: 3
+
+  publish:
+    name: Publish ${{ needs.validate.outputs.tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [validate, server, desktop-and-extension, android]
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Collect release files
+        id: files
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $archives = @(
+            Get-ChildItem -LiteralPath 'dist' -File |
+              Where-Object { $_.Name -like '*.zip' -or $_.Name -like '*.tar.gz' -or $_.Name -like '*.apk' } |
+              Sort-Object Name |
+              ForEach-Object { "dist/$($_.Name)" }
+          )
+          if ($archives.Count -lt 3) {
+            throw "Expected at least 3 release archives, found $($archives.Count)."
+          }
+          $hasApk = @($archives | Where-Object { $_ -like '*.apk' }).Count -gt 0
+          $lines = @(
+            "archives<<EOF"
+            ($archives -join "`n")
+            "EOF"
+            "has_apk=$($hasApk.ToString().ToLowerInvariant())"
+          )
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, (($lines -join "`n") + "`n"))
+
+      - name: Hash table and sidecars
+        id: checksums
+        uses: RealWhyKnot/workflows/checksums@v1
+        with:
+          archives: ${{ steps.files.outputs.archives }}
+          manifest: "false"
+          sidecar: "true"
+
+      - name: Hash integrity manifests
+        id: manifest_checksums
+        uses: RealWhyKnot/workflows/checksums@v1
+        with:
+          archives: dist/*.integrity.tsv
+          manifest: "false"
+          sidecar: "true"
+
+      - name: Build release notes
+        id: notes
+        uses: RealWhyKnot/workflows/release-notes@v1
+        with:
+          tag: ${{ needs.validate.outputs.tag }}
+          title: Keepsake ${{ needs.validate.outputs.tag }}
+          extra: |
+            ## Downloads
+
+            - Windows desktop: `keepsake-${{ needs.validate.outputs.version }}-win-x64.zip`
+            - Chrome and Edge extension: `keepsake-${{ needs.validate.outputs.version }}-extension.zip`
+            - Linux x64 server (static musl): `keepsake-server-${{ needs.validate.outputs.version }}-linux-x64.tar.gz`
+            ${{ steps.files.outputs.has_apk == 'true' && format('- Android APK: `keepsake-{0}-android.apk`', needs.validate.outputs.version) || '' }}
+
+            Each download has a matching `.sha256` file and `.integrity.tsv` manifest.
+
+            ${{ steps.checksums.outputs.table }}
+
+      - name: Publish release
+        uses: RealWhyKnot/workflows/publish-release@v1
+        with:
+          tag: ${{ needs.validate.outputs.tag }}
+          title: Keepsake ${{ needs.validate.outputs.tag }}
+          notes-file: ${{ steps.notes.outputs.file }}
+          prerelease: ${{ needs.validate.outputs.prerelease }}
+          draft-first: "true"
+          assets: |
+            ${{ steps.files.outputs.archives }}
+            dist/*.integrity.tsv
+            ${{ steps.checksums.outputs.sidecars }}
+            ${{ steps.manifest_checksums.outputs.sidecars }}
+
+  changelog:
+    name: Promote the changelog for ${{ needs.validate.outputs.tag }}
+    if: needs.validate.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [validate, publish]
+    permissions:
+      contents: write
+    concurrency:
+      group: changelog-append
+      cancel-in-progress: false
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Promote Unreleased
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.tag }}
+        run: |
+          $global:LASTEXITCODE = 0
+          ./.github/changelog/Update-Changelog.ps1 -Mode Promote -Version $env:TAG_NAME -Through $env:TAG_NAME
+          if ($LASTEXITCODE -ne 0) { throw "Update-Changelog failed ($LASTEXITCODE)" }
+
+      - name: Commit the changelog
+        uses: RealWhyKnot/workflows/commit-on-branch@v1
+        with:
+          paths: CHANGELOG.md
+          headline: "docs(changelog): promote ${{ needs.validate.outputs.tag }} [skip changelog]"
+          branch: main

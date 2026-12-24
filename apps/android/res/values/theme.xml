@@ -1,0 +1,9 @@
+<resources>
+  <style name="Keepsake" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:colorAccent">#176847</item>
+    <item name="android:colorBackground">#f6f8fa</item>
+    <item name="android:windowBackground">#f6f8fa</item>
+  </style>
+</resources>

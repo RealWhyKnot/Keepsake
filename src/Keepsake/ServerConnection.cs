@@ -1,0 +1,105 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace Keepsake;
+
+internal sealed class ServerConnection : IDisposable
+{
+    private const int MaxBytes = 8 * 1024 * 1024;
+    private const string Changes = "/api/v1/vault/items?cursor=";
+    private const string Devices = "/api/v1/devices/";
+    private readonly bool _allowLoopback;
+    private readonly HttpClient _client;
+    private readonly SocketsHttpHandler _handler;
+
+    internal ServerConnection(bool allowLoopback)
+    {
+        _allowLoopback = allowLoopback;
+        _handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            MaxConnectionsPerServer = 4,
+        };
+        _client = new HttpClient(_handler, disposeHandler: false)
+        {
+            Timeout = TimeSpan.FromSeconds(30),
+            MaxResponseContentBufferSize = MaxBytes,
+        };
+    }
+
+    private static bool IsPage(string path) =>
+        path.StartsWith(Changes, StringComparison.Ordinal) && path.Length > Changes.Length &&
+        path.Length <= Changes.Length + 20 && path[Changes.Length..].All(char.IsAsciiDigit);
+
+    private static bool IsDevice(string path) =>
+        path.StartsWith(Devices, StringComparison.Ordinal) && path.Length == Devices.Length + 32 &&
+        path[Devices.Length..].All(char.IsAsciiHexDigitLower);
+
+    private static HttpMethod MethodFor(string method, string path) => (method, path) switch
+    {
+        ("POST", "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish") => HttpMethod.Post,
+        ("GET", "/api/v1/devices" or "/api/v1/vault") => HttpMethod.Get,
+        ("GET", _) when IsPage(path) => HttpMethod.Get,
+        ("PUT", "/api/v1/vault" or "/api/v1/vault/items") => HttpMethod.Put,
+        ("DELETE", _) when IsDevice(path) => HttpMethod.Delete,
+        _ => throw new InvalidDataException("Unknown server request."),
+    };
+
+    internal static Uri WebAddress(string address)
+    {
+        return !Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) ||
+            uri.Scheme is not ("https" or "http") || uri.Host.Length == 0 || uri.UserInfo.Length != 0 ||
+            address.Any(char.IsControl) || address.Contains('\\', StringComparison.Ordinal)
+            ? throw new InvalidDataException("Check the web address.")
+            : uri;
+    }
+
+    internal async Task<object> SendAsync(JsonElement call, CancellationToken cancellationToken)
+    {
+        Uri origin = WebAddress(call.Text("server", 2048));
+        if (!string.Equals(origin.PathAndQuery, "/", StringComparison.Ordinal) || origin.Fragment.Length != 0 ||
+            (!string.Equals(origin.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal) && !(_allowLoopback && string.Equals(origin.Host, "127.0.0.1", StringComparison.Ordinal))))
+        {
+            throw new InvalidDataException("Only HTTPS servers are supported.");
+        }
+
+        string path = call.Text("path", 128);
+        HttpMethod method = MethodFor(call.Text("method", 6), path);
+        using var request = new HttpRequestMessage(method, new Uri(origin, path));
+        if (method != HttpMethod.Post)
+        {
+            string signature = call.Text("authorization", 256);
+            if (!signature.StartsWith("Keepsake ", StringComparison.Ordinal) || signature.Any(char.IsControl))
+            {
+                throw new InvalidDataException("Invalid authorization header.");
+            }
+
+            request.Headers.Authorization = new AuthenticationHeaderValue("Keepsake", signature["Keepsake ".Length..]);
+        }
+
+        if (method == HttpMethod.Put || method == HttpMethod.Post)
+        {
+            string body = call.Text("body", MaxBytes);
+            if (Encoding.UTF8.GetByteCount(body) > MaxBytes)
+            {
+                throw new InvalidDataException("The request is too large.");
+            }
+
+            request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        }
+
+        using HttpResponseMessage response = await _client.SendAsync(request, cancellationToken);
+        string text = await response.Content.ReadAsStringAsync(cancellationToken);
+        return new { status = (int)response.StatusCode, text };
+    }
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _handler.Dispose();
+    }
+}

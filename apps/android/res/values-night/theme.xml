@@ -1,0 +1,7 @@
+<resources>
+  <style name="Keepsake" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#85d9b2</item>
+    <item name="android:colorBackground">#161a1d</item>
+    <item name="android:windowBackground">#161a1d</item>
+  </style>
+</resources>

@@ -1,0 +1,177 @@
+use serde::{Deserialize, Serialize};
+
+use crate::bytes::Blob;
+use crate::id::{ItemId, LoginId, SessionId, VaultId};
+
+pub const LARGEST_ITEM_BYTES: usize = 1_048_576;
+pub const LARGEST_PAGE_ITEMS: usize = 200;
+pub const LARGEST_PAGE_BYTES: usize = 4_194_304;
+pub const LARGEST_REQUEST_BYTES: usize = 8_388_608;
+pub const LONGEST_DEVICE_NAME: usize = 64;
+pub const VAULT_HEADER_SALT_BYTES: usize = 32;
+pub const VAULT_HEADER_WRAPPED_KEY_BYTES: usize = 72;
+pub const VAULT_HEADER_AUTH_BYTES: usize = 32;
+pub const LEAST_KDF_MEMORY_KIB: u32 = 65_536;
+pub const MOST_KDF_MEMORY_KIB: u32 = 524_288;
+pub const LEAST_KDF_PASSES: u32 = 3;
+pub const MOST_KDF_PASSES: u32 = 10;
+pub const MOST_KDF_LANES: u32 = 4;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisterStartRequest {
+    pub invite: String,
+    pub username: String,
+    pub message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisterStartResponse {
+    pub message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisterFinishRequest {
+    pub invite: String,
+    pub username: String,
+    pub message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginStartRequest {
+    pub username: String,
+    pub device_name: String,
+    pub device_public_key: Blob,
+    pub message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginStartResponse {
+    pub login_id: LoginId,
+    pub message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginFinishRequest {
+    pub login_id: LoginId,
+    pub message: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginFinishResponse {
+    pub session_id: SessionId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KdfSettings {
+    pub memory_kib: u32,
+    pub passes: u32,
+    pub lanes: u32,
+    pub salt: Blob,
+}
+
+impl KdfSettings {
+    #[must_use]
+    pub fn is_safe(&self) -> bool {
+        (LEAST_KDF_MEMORY_KIB..=MOST_KDF_MEMORY_KIB).contains(&self.memory_kib)
+            && (LEAST_KDF_PASSES..=MOST_KDF_PASSES).contains(&self.passes)
+            && (1..=MOST_KDF_LANES).contains(&self.lanes)
+            && self.salt.0.len() == VAULT_HEADER_SALT_BYTES
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultHeader {
+    pub vault_id: VaultId,
+    pub rev: u64,
+    pub kdf: KdfSettings,
+    pub wrapped_key: Blob,
+    pub header_auth: Blob,
+}
+
+impl VaultHeader {
+    #[must_use]
+    pub fn is_well_formed(&self) -> bool {
+        self.rev >= 1
+            && self.kdf.is_safe()
+            && self.wrapped_key.0.len() == VAULT_HEADER_WRAPPED_KEY_BYTES
+            && self.header_auth.0.len() == VAULT_HEADER_AUTH_BYTES
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemPush {
+    pub id: ItemId,
+    pub rev: u64,
+    pub blob: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushRequest {
+    pub items: Vec<ItemPush>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushResponse {
+    pub accepted: Vec<ItemId>,
+    pub outdated: Vec<ItemId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemChange {
+    pub id: ItemId,
+    pub rev: u64,
+    pub seq: u64,
+    pub blob: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesPage {
+    pub items: Vec<ItemChange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<u64>,
+    pub latest_seq: u64,
+    pub header_rev: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    pub id: SessionId,
+    pub name: String,
+    pub created_at_ms: u64,
+    pub last_seen_at_ms: u64,
+    pub is_current: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevicesPage {
+    pub items: Vec<Device>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Problem {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub title: String,
+    pub status: u16,
+    pub detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    pub request_id: String,
+}
