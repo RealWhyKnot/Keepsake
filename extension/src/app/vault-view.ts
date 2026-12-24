@@ -1,3 +1,4 @@
+import { autoTypeEntry, focusHostWindow, watchAutoTypeHotkey } from "#platform/page";
 import type { Entry, EntrySummary, SharedVaultInfo, VaultState } from "../shared/models.ts";
 import { ask, copy } from "./api.ts";
 import { brand, confirmChoice, element, iconButton, messageOf, report, tell, textButton } from "./dom.ts";
@@ -90,6 +91,9 @@ export class VaultView {
       { signal: this.#stop.signal }
     );
     document.addEventListener("keydown", (event) => this.#onKey(event), { signal: this.#stop.signal });
+    watchAutoTypeHotkey?.((windowTitle) => {
+      void this.#handleAutoTypeHotkey(windowTitle).catch(report);
+    }, this.#stop.signal);
     if (!matchMedia("(pointer: coarse)").matches) queueMicrotask(() => this.#tools.search.focus());
   }
 
@@ -300,6 +304,7 @@ export class VaultView {
       const vaultId = this.#activeShared;
       const entry = vaultId === undefined ? await ask("entry", { id }) : await ask("sharedEntry", { vaultId, id });
       if (signal.aborted) return;
+      const canAutoType = autoTypeEntry !== undefined && (entry.data.username !== "" || entry.data.password !== "" || entry.data.otp !== "");
       this.#detail.replaceChildren(
         entryDetails(id, entry, {
           signal,
@@ -309,6 +314,7 @@ export class VaultView {
           changed: this.#options.refresh,
           tag: (name) => this.#changeScope({ kind: "tag", name }),
           fill: canFill ? () => this.#fill(id) : undefined,
+          autoType: canAutoType ? () => this.#autoType(entry) : undefined,
         })
       );
       this.#detail.scrollTop = 0;
@@ -328,6 +334,49 @@ export class VaultView {
   async #fill(id: string): Promise<void> {
     await ask("fill", { id });
     window.close();
+  }
+
+  async #autoType(entry: Entry): Promise<void> {
+    if (autoTypeEntry === undefined) return;
+    let code = "";
+    if (entry.data.otp !== "") {
+      try {
+        code = (await ask("code", { setup: entry.data.otp })).code;
+      } catch (error) {
+        console.warn("couldn't compute one-time code for auto-type", error);
+      }
+    }
+    const customSequence = entry.data.custom.find((item) => item.name.trim().toLowerCase() === "auto-type")?.value;
+    await autoTypeEntry({
+      username: entry.data.username,
+      password: entry.data.password,
+      code,
+      ...(customSequence === undefined ? {} : { sequence: customSequence }),
+    });
+    tell("Typed into the previous window");
+  }
+
+  async #handleAutoTypeHotkey(windowTitle: string): Promise<void> {
+    const target = windowTitle.trim().toLowerCase();
+    if (target === "") return;
+    const matches = this.#index.entries.filter((item) => {
+      const title = item.title.trim().toLowerCase();
+      if (title.length >= 2 && target.includes(title)) return true;
+      return item.urls.some((raw) => {
+        const normalized = raw.includes("://") ? raw : `https://${raw}`;
+        if (!URL.canParse(normalized)) return false;
+        const host = new URL(normalized).hostname.replace(/^www\./, "").toLowerCase();
+        return host.length >= 3 && target.includes(host);
+      });
+    });
+    if (matches.length === 1 && matches[0] !== undefined) {
+      const vaultId = this.#activeShared;
+      const entry = vaultId === undefined ? await ask("entry", { id: matches[0].id }) : await ask("sharedEntry", { vaultId, id: matches[0].id });
+      await this.#autoType(entry);
+      return;
+    }
+    await focusHostWindow?.();
+    tell(matches.length === 0 ? "No matching entry for that window" : "Multiple matches — pick an entry to auto-type");
   }
 
   async #canLeave(): Promise<boolean> {

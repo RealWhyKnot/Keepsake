@@ -1,5 +1,5 @@
 import type { RequestName } from "../../shared/messages.ts";
-import { check, isText, maybe, oneOf, shape } from "../../shared/shape.ts";
+import { check, isFlag, isText, maybe, oneOf, shape } from "../../shared/shape.ts";
 import { send } from "./channel.ts";
 import { attach, callHost } from "./host.ts";
 
@@ -83,5 +83,72 @@ export const readLocalKeePass: (() => Promise<string | null>) | undefined =
     ? async (): Promise<string | null> => {
         const result = await callHost({ action: "readKeePassCache" }, AbortSignal.timeout(60_000));
         return check(maybe(isText), result ?? null, "the local KeePass file");
+      }
+    : undefined;
+
+const isHelloStatus = shape({ isAvailable: isFlag, isEnabled: isFlag });
+
+export type HelloStatus = { isAvailable: boolean; isEnabled: boolean };
+export type AutoTypePayload = { username: string; password: string; code: string; sequence?: string };
+
+export const helloStatus: (() => Promise<HelloStatus>) | undefined =
+  device === "PC"
+    ? async (): Promise<HelloStatus> => {
+        const result = await callHost({ action: "helloStatus" }, AbortSignal.timeout(15_000));
+        return check(isHelloStatus, result, "the Windows Hello status");
+      }
+    : undefined;
+
+export const enableHello: (() => Promise<void>) | undefined =
+  device === "PC"
+    ? async (): Promise<void> => {
+        await send(vault, { nativeAction: "enableHello" }, AbortSignal.any([stopped.signal, AbortSignal.timeout(60_000)]));
+      }
+    : undefined;
+
+export const disableHello: (() => Promise<void>) | undefined =
+  device === "PC"
+    ? async (): Promise<void> => {
+        await callHost({ action: "disableHello" }, AbortSignal.timeout(15_000));
+      }
+    : undefined;
+
+export const unlockWithHello: (() => Promise<void>) | undefined =
+  device === "PC"
+    ? async (): Promise<void> => {
+        await send(vault, { nativeAction: "unlockHello" }, AbortSignal.any([stopped.signal, AbortSignal.timeout(60_000)]));
+      }
+    : undefined;
+
+export const autoTypeEntry: ((payload: AutoTypePayload) => Promise<void>) | undefined =
+  device === "PC"
+    ? async (payload: AutoTypePayload): Promise<void> => {
+        await callHost(
+          {
+            action: "autoType",
+            username: payload.username,
+            password: payload.password,
+            code: payload.code,
+            ...(payload.sequence === undefined ? {} : { sequence: payload.sequence }),
+          },
+          AbortSignal.timeout(30_000)
+        );
+      }
+    : undefined;
+
+export const focusHostWindow: (() => Promise<void>) | undefined =
+  device === "PC"
+    ? async (): Promise<void> => {
+        await callHost({ action: "focusWindow" }, AbortSignal.timeout(10_000));
+      }
+    : undefined;
+
+export const watchAutoTypeHotkey: ((handler: (windowTitle: string) => void, signal: AbortSignal) => void) | undefined =
+  device === "PC"
+    ? (handler: (windowTitle: string) => void, signal: AbortSignal): void => {
+        const listener = (event: Event): void => {
+          if (event instanceof CustomEvent && typeof event.detail === "string") handler(event.detail);
+        };
+        window.addEventListener("keepsake-autotype-hotkey", listener, { signal });
       }
     : undefined;

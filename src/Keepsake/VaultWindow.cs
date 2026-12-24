@@ -7,14 +7,19 @@ namespace Keepsake;
 
 internal sealed class VaultWindow : Form
 {
+    private const int WmActivate = 0x0006;
+    private const int WmHotkey = 0x0312;
     private readonly WebView2 _browser = new() { Dock = DockStyle.Fill, AllowExternalDrop = false };
+    private readonly string _folder;
     private readonly string _profile;
     private readonly bool _allowLoopback;
     private readonly CancellationTokenSource _closing = new();
     private DesktopBridge? _bridge;
+    private bool _hotkeyRegistered;
 
     internal VaultWindow(string folder, bool allowLoopback = false)
     {
+        _folder = folder;
         _profile = Path.Combine(folder, "Profile");
         _allowLoopback = allowLoopback;
         Text = "Keepsake";
@@ -91,8 +96,56 @@ internal sealed class VaultWindow : Form
         view.DownloadStarting += (_, args) => args.Cancel = true;
         view.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
         view.ProcessFailed += OnProcessFailed;
-        _bridge = new DesktopBridge(this, view, page, _allowLoopback);
+        _bridge = new DesktopBridge(this, view, page, _folder, _allowLoopback);
         view.Navigate(page);
+    }
+
+    internal nint LastExternalWindow { get; private set; }
+
+    internal void FocusWindow()
+    {
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+
+        Activate();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (!_allowLoopback)
+        {
+            _hotkeyRegistered = AutoType.RegisterGlobalHotkey(Handle);
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmActivate)
+        {
+            int state = (int)(m.WParam.ToInt64() & 0xFFFF);
+            if (state != 0 && m.LParam != 0 && m.LParam != Handle)
+            {
+                LastExternalWindow = m.LParam;
+            }
+        }
+        else if (m.Msg == WmHotkey && m.WParam == AutoType.HotkeyId)
+        {
+            nint active = AutoType.CurrentForegroundWindow();
+            if (active != 0 && active != Handle)
+            {
+                LastExternalWindow = active;
+                string title = AutoType.ReadWindowTitle(active);
+                if (!string.IsNullOrWhiteSpace(title))
+                {
+                    _bridge?.PostEvent(new { @event = "autoTypeHotkey", windowTitle = title });
+                }
+            }
+        }
+
+        base.WndProc(ref m);
     }
 
     private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs eventArgs)
@@ -142,6 +195,12 @@ internal sealed class VaultWindow : Form
     {
         if (disposing && !_closing.IsCancellationRequested)
         {
+            if (_hotkeyRegistered && IsHandleCreated)
+            {
+                AutoType.UnregisterGlobalHotkey(Handle);
+                _hotkeyRegistered = false;
+            }
+
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _closing.Cancel();

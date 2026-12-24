@@ -1,11 +1,46 @@
 import { answer } from "../../background/handlers.ts";
+import { requireSession } from "../../background/session.ts";
 import { syncSoon } from "../../background/sync.ts";
 import { isRequestName } from "../../shared/messages.ts";
-import { shape } from "../../shared/shape.ts";
+import { check, decode, isCount, isText, listOf, oneOf, shape } from "../../shared/shape.ts";
+import { askHost } from "./channel.ts";
 
 const isCall = shape({ name: isRequestName });
+const isNativeAction = shape({ nativeAction: oneOf(["enableHello", "unlockHello"]) });
+const isHelloPayload = shape({ header: isText, key: listOf(isCount) });
+
+const runEnableHello = async (): Promise<void> => {
+  const session = await requireSession();
+  const header = session.account.headers[0];
+  if (header === undefined) throw new Error("The vault header is missing.");
+  const key = [...session.personalKey];
+  try {
+    const payload = JSON.stringify({ header, key });
+    await askHost({ action: "enableHello", payload }, AbortSignal.timeout(60_000));
+  } finally {
+    key.fill(0);
+  }
+};
+
+const runUnlockHello = async (): Promise<void> => {
+  const raw = await askHost({ action: "unlockHello" }, AbortSignal.timeout(60_000));
+  const payload = decode(isHelloPayload, check(isText, raw, "the Windows Hello key"), "the Windows Hello payload");
+  try {
+    await answer("unlock", payload);
+  } finally {
+    payload.key.fill(0);
+  }
+};
 
 const handle = async (input: unknown): Promise<unknown> => {
+  if (isNativeAction(input)) {
+    if (input.nativeAction === "enableHello") {
+      await runEnableHello();
+      return undefined;
+    }
+    await runUnlockHello();
+    return undefined;
+  }
   if (!isCall(input)) throw new Error("Unknown vault request.");
   const { name } = input;
   if (name === "matches" || name === "fill" || name === "copied") throw new Error("This request requires the browser extension.");

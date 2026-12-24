@@ -1,4 +1,4 @@
-import { device, readLocalKeePass, saveFile, writeLocalKeePass } from "#platform/page";
+import { device, disableHello, enableHello, helloStatus, readLocalKeePass, saveFile, writeLocalKeePass } from "#platform/page";
 import { runKeyJob } from "../keys/client.ts";
 import { base64ToBytes, base64UrlToBytes, bytesToBase64, bytesToBase64Url } from "../shared/bytes.ts";
 import type { Device, VaultState } from "../shared/models.ts";
@@ -161,6 +161,7 @@ const replaceVaultKey = (state: VaultState, changed: () => Promise<void>): HTMLE
       revokeOtherDevices: true,
       passwordChange: rotated.passwordChange,
     });
+    if (disableHello !== undefined) await disableHello().catch(report);
     for (const input of [currentServer, nextServer, currentMaster, nextMaster]) clearSecret(input);
     savedCheck.checked = false;
     generatedKey = "";
@@ -191,6 +192,42 @@ const replaceVaultKey = (state: VaultState, changed: () => Promise<void>): HTMLE
   return details;
 };
 
+const windowsHello = (): HTMLElement | undefined => {
+  if (helloStatus === undefined || enableHello === undefined || disableHello === undefined) return undefined;
+  const checkStatus = helloStatus;
+  const turnOn = enableHello;
+  const turnOff = disableHello;
+  const slot = element("div", { class: "field" });
+  const render = async (): Promise<void> => {
+    const status = await checkStatus();
+    if (!slot.isConnected) return;
+    if (!status.isAvailable) {
+      slot.replaceChildren(
+        element("span", { class: "field-label" }, "Windows Hello"),
+        element("p", { class: "muted" }, "Set up a Windows Hello PIN, face, or fingerprint in Windows Settings to unlock with it.")
+      );
+      return;
+    }
+    const toggle = textButton(status.isEnabled ? "Disable Windows Hello" : "Enable Windows Hello", async () => {
+      if (status.isEnabled) {
+        await turnOff();
+        tell("Windows Hello disabled");
+      } else {
+        await turnOn();
+        tell("Windows Hello enabled");
+      }
+      await render();
+    });
+    slot.replaceChildren(
+      element("span", { class: "field-label" }, "Windows Hello"),
+      element("p", { class: "muted" }, status.isEnabled ? "Enabled for unlocking on this PC." : "Unlock Keepsake with your Windows PIN or biometrics."),
+      element("div", { class: "actions" }, toggle)
+    );
+  };
+  render().catch(report);
+  return slot;
+};
+
 const changePassword = (): HTMLElement => {
   const old = element("input", { type: "password", required: true, autocomplete: "off", "data-field": "current-master-password" });
   const next = newPassword();
@@ -200,6 +237,7 @@ const changePassword = (): HTMLElement => {
     const { headers, secretKey } = await ask("unlockInfo");
     const header = await runKeyJob("changeMasterPassword", { headers, secretKey, oldPassword: old.value, newPassword: next.value });
     await ask("replaceHeader", { header });
+    if (disableHello !== undefined) await disableHello().catch(report);
     for (const input of [old, next, repeated]) clearSecret(input);
     tell("Master password changed");
   };
@@ -397,5 +435,13 @@ export const openSettings = (state: VaultState, part: SettingsPart, changed: () 
     changeServerPassword(),
     replaceVaultKey(state, changed)
   );
-  const dialog = showDialog("Settings", section("Security", autoLock(state)), account, devices(), files, signOut);
+  const helloSection = windowsHello();
+  const dialog = showDialog(
+    "Settings",
+    section("Security", autoLock(state), ...(helloSection === undefined ? [] : [helloSection])),
+    account,
+    devices(),
+    files,
+    signOut
+  );
 };

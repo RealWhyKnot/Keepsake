@@ -17,6 +17,7 @@ type DetailActions = {
   changed: () => Promise<void>;
   tag: (name: string) => Promise<void>;
   fill: (() => Promise<void>) | undefined;
+  autoType: (() => Promise<void>) | undefined;
 };
 
 const row = (glyph: IconName, label: string, value: Child, ...buttons: HTMLButtonElement[]): HTMLElement =>
@@ -215,8 +216,14 @@ export const entryDetails = (id: string, entry: Entry, actions: DetailActions): 
         });
   const edit = actions.edit === undefined ? undefined : textButton("Edit", actions.edit, { class: "edit", "aria-keyshortcuts": "F2", title: "Edit (F2)" });
   edit?.prepend(icon("edit"));
-  const { group, fill } = actions;
-  const buttons = element("div", { class: "entry-tools" }, ...(fill ? [textButton("Fill", fill, { class: "primary" })] : []), ...(edit ? [edit] : []));
+  const { group, fill, autoType } = actions;
+  const buttons = element(
+    "div",
+    { class: "entry-tools" },
+    ...(fill ? [textButton("Fill", fill, { class: "primary" })] : []),
+    ...(autoType ? [textButton("Auto-type", autoType, { class: "primary", title: "Type into the previous window (Ctrl+Alt+A)" })] : []),
+    ...(edit ? [edit] : [])
+  );
   const location = group ? [element("p", { class: "location", title: group }, icon("folder"), element("span", {}, group))] : [];
   const name = element("div", { class: "entry-name" }, element("h2", {}, entry.data.title || "Untitled"), ...location);
   const heading = element("header", { class: "entry-heading" }, entryMark(entry.data), name, buttons);

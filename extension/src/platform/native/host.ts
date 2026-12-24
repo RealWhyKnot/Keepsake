@@ -2,6 +2,10 @@ import { isText, shape } from "../../shared/shape.ts";
 
 const isReply = shape({ id: isText });
 const isCall = shape({ action: isText });
+const isAutoTypeEvent = shape({
+  event: (value: unknown): value is "autoTypeHotkey" => value === "autoTypeHotkey",
+  windowTitle: isText,
+});
 type Call = { action: string };
 type Sender = (message: object) => void;
 type EdgeBridge = { postMessage: Sender; addEventListener: (name: "message", receive: (event: MessageEvent<unknown>) => void) => void };
@@ -30,6 +34,10 @@ const receive = (event: MessageEvent<unknown>): void => {
   if (reply === "back") {
     const back = new Event(backEvent, { cancelable: true });
     if (window.dispatchEvent(back)) void callHost({ action: "minimize" }).catch(() => location.reload());
+    return;
+  }
+  if (isAutoTypeEvent(reply)) {
+    window.dispatchEvent(new CustomEvent("keepsake-autotype-hotkey", { detail: reply.windowTitle }));
     return;
   }
   if (isReply(reply)) pending.get(reply.id)?.(reply);

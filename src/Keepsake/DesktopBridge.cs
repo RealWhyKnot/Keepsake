@@ -8,22 +8,26 @@ namespace Keepsake;
 
 internal sealed class DesktopBridge : IDisposable
 {
-    private readonly IWin32Window _owner;
+    private readonly VaultWindow _owner;
     private readonly CoreWebView2 _view;
     private readonly string _page;
     private readonly ServerConnection _server;
+    private readonly WindowsHello _hello;
     private readonly SecretClipboard _clipboard = new();
     private readonly Dictionary<Guid, CancellationTokenSource> _pending = [];
     private bool _disposed;
 
-    internal DesktopBridge(IWin32Window owner, CoreWebView2 view, string page, bool allowLoopback)
+    internal DesktopBridge(VaultWindow owner, CoreWebView2 view, string page, string folder, bool allowLoopback)
     {
         _owner = owner;
         _view = view;
         _page = page;
         _server = new ServerConnection(allowLoopback);
+        _hello = new WindowsHello(folder);
         _view.WebMessageReceived += OnMessage;
     }
+
+    internal void PostEvent(object message) => Reply(message);
 
     private async Task<object?> DispatchAsync(string action, JsonElement call, CancellationToken cancellationToken)
     {
@@ -39,8 +43,27 @@ internal sealed class DesktopBridge : IDisposable
                 _clipboard.Copy(call.Text("text", 1024 * 1024));
                 break;
             case "clearClipboard":
+                _clipboard.Clear();
+                break;
             case "forget":
                 _clipboard.Clear();
+                _hello.Disable();
+                break;
+            case "helloStatus":
+                return await _hello.StatusAsync(cancellationToken);
+            case "enableHello":
+                await _hello.EnableAsync(call.Text("payload", 64 * 1024), cancellationToken);
+                break;
+            case "unlockHello":
+                return await _hello.UnlockAsync(cancellationToken);
+            case "disableHello":
+                _hello.Disable();
+                break;
+            case "autoType":
+                await RunAutoTypeAsync(call, cancellationToken);
+                break;
+            case "focusWindow":
+                _owner.FocusWindow();
                 break;
             case "open":
                 Uri address = ServerConnection.WebAddress(call.Text("url", 8192));
@@ -60,6 +83,18 @@ internal sealed class DesktopBridge : IDisposable
         return null;
     }
 
+    private async Task RunAutoTypeAsync(JsonElement call, CancellationToken cancellationToken)
+    {
+        string username = call.Text("username", 1024);
+        string password = call.Text("password", 4096);
+        string code = call.Text("code", 64);
+        string? sequence = call.TryGetProperty("sequence", out JsonElement seqValue) && seqValue.ValueKind == JsonValueKind.String
+            ? seqValue.GetString()
+            : null;
+        List<AutoType.Step> steps = AutoType.ParseSequence(sequence, username, password, code);
+        await AutoType.TypeAsync(_owner.Handle, _owner.LastExternalWindow, steps, cancellationToken);
+    }
+
     private void Reply(object message)
     {
         if (!_disposed && string.Equals(_view.Source, _page, StringComparison.Ordinal))
@@ -73,6 +108,7 @@ internal sealed class DesktopBridge : IDisposable
         HttpRequestException => "Can’t reach the server.",
         OperationCanceledException => "Cancelled.",
         CryptographicException => "Windows couldn’t open this account.",
+        InvalidOperationException => error.Message,
         _ => "Windows couldn’t finish that request.",
     };
 

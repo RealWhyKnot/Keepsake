@@ -11,7 +11,7 @@ export const openFullPage = isPopup
   : undefined;
 
 export const deviceName = (): string => {
-  const browser = navigator.userAgent.includes("Edg/") ? "Edge" : "Chrome";
+  const browser = navigator.userAgent.includes("Firefox/") ? "Firefox" : navigator.userAgent.includes("Edg/") ? "Edge" : "Chrome";
   const system = navigator.userAgent.includes("Windows") ? "Windows" : navigator.userAgent.includes("Mac OS") ? "Mac" : "Linux";
   return `${browser} on ${system}`;
 };
@@ -54,3 +54,14 @@ export const keyWorker = (): Worker => new Worker("keys.js", { type: "module" })
 
 export const writeLocalKeePass: ((dataBase64: string) => Promise<void>) | undefined = undefined;
 export const readLocalKeePass: (() => Promise<string | null>) | undefined = undefined;
+
+export type HelloStatus = { isAvailable: boolean; isEnabled: boolean };
+export type AutoTypePayload = { username: string; password: string; code: string; sequence?: string };
+
+export const helloStatus: (() => Promise<HelloStatus>) | undefined = undefined;
+export const enableHello: (() => Promise<void>) | undefined = undefined;
+export const disableHello: (() => Promise<void>) | undefined = undefined;
+export const unlockWithHello: (() => Promise<void>) | undefined = undefined;
+export const autoTypeEntry: ((payload: AutoTypePayload) => Promise<void>) | undefined = undefined;
+export const focusHostWindow: (() => Promise<void>) | undefined = undefined;
+export const watchAutoTypeHotkey: ((handler: (windowTitle: string) => void, signal: AbortSignal) => void) | undefined = undefined;

@@ -1,3 +1,4 @@
+import { helloStatus, unlockWithHello } from "#platform/page";
 import { runKeyJob } from "../keys/client.ts";
 import { ask } from "./api.ts";
 import { authHeading, clearSecret, confirmSignOut, element, form, secretField, textButton } from "./dom.ts";
@@ -29,5 +30,32 @@ export const lockView = (username: string, refresh: () => Promise<void>): HTMLEl
     },
     { class: "subtle" }
   );
-  return element("main", { class: "centered" }, authHeading(`Unlock ${username}`), form("Unlock", [secretField("Master password", password)], unlock, signOut));
+  const helloSlot = element("div", { class: "actions" });
+  const view = element(
+    "main",
+    { class: "centered" },
+    authHeading(`Unlock ${username}`),
+    helloSlot,
+    form("Unlock", [secretField("Master password", password)], unlock, signOut)
+  );
+  if (helloStatus !== undefined && unlockWithHello !== undefined) {
+    const runHello = unlockWithHello;
+    helloStatus()
+      .then((status) => {
+        if (!view.isConnected || !status.isEnabled) return;
+        const button = textButton(
+          "Unlock with Windows Hello",
+          async () => {
+            await runHello();
+            await refresh();
+          },
+          { class: "primary" }
+        );
+        helloSlot.replaceChildren(button);
+      })
+      .catch((error: unknown) => {
+        console.debug("checking Windows Hello failed", error);
+      });
+  }
+  return view;
 };
