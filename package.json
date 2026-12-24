@@ -17,6 +17,7 @@
   },
   "scripts": {
     "build": "node extension/tools/build.ts",
+    "build:firefox": "node extension/tools/build.ts --firefox",
     "build:local": "node extension/tools/build.ts --local-server",
     "build:windows": "npm run build:client && dotnet publish src/Keepsake/Keepsake.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -o dist/windows",
     "build:android": "npm run build:client && node extension/tools/android.ts",

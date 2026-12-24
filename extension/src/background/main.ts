@@ -43,9 +43,11 @@ const isOwnPage = (sender: chrome.runtime.MessageSender): boolean => {
   return parsed.origin === ownOrigin && parsed.pathname === "/app.html";
 };
 
-void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).catch((error: unknown) => {
-  console.warn("setting session storage access level failed", error);
-});
+void Promise.resolve()
+  .then(() => chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }))
+  .catch((error: unknown) => {
+    console.warn("setting session storage access level failed", error);
+  });
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   if (isOwnPage(sender) && isEnvelope(message) && isRequestName(message.name)) {

@@ -10,7 +10,14 @@ const root = path.join(extension, "..");
 const generated = path.join(extension, "src", "generated");
 const isForTests = process.argv.includes("--local-server");
 const isApp = process.argv.includes("--apps");
-const output = isApp ? path.join(root, "dist", "client") : path.join(extension, "dist", isForTests ? "local-server" : "release");
+const isFirefox = process.argv.includes("--firefox");
+if (isApp && isFirefox) throw new Error("Choose either --apps or --firefox, not both.");
+
+const output = isApp
+  ? path.join(root, "dist", "client")
+  : isFirefox
+    ? path.join(extension, "dist", isForTests ? "firefox-local" : "firefox")
+    : path.join(extension, "dist", isForTests ? "local-server" : "release");
 
 const releaseVersion = (): { version: string; versionName: string } | undefined => {
   const flagIndex = process.argv.indexOf("--version");
@@ -42,21 +49,24 @@ run(process.env.WASM_BINDGEN ?? "wasm-bindgen", [
 
 rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });
+const browserTarget = isFirefox ? "firefox128" : "chrome123";
 await build({
   entryPoints: {
     app: path.join(extension, "src", "app", "main.ts"),
     ...(isApp
       ? { vault: path.join(extension, "src", "platform", "native", "vault.ts") }
-      : {
-          background: path.join(extension, "src", "background", "main.ts"),
-          clipboard: path.join(extension, "src", "offscreen", "clipboard.ts"),
-        }),
+      : isFirefox
+        ? { background: path.join(extension, "src", "background", "main.ts") }
+        : {
+            background: path.join(extension, "src", "background", "main.ts"),
+            clipboard: path.join(extension, "src", "offscreen", "clipboard.ts"),
+          }),
     keys: path.join(extension, "src", "keys", "worker.ts"),
   },
   conditions: isApp ? ["keepsake-app"] : [],
   bundle: true,
   format: "esm",
-  target: "chrome123",
+  target: browserTarget,
   legalComments: "eof",
   outdir: output,
 });
@@ -69,7 +79,7 @@ if (!isApp) {
     },
     bundle: true,
     format: "iife",
-    target: "chrome123",
+    target: browserTarget,
     legalComments: "eof",
     outdir: output,
   });
@@ -94,11 +104,14 @@ if (isApp) {
   writeFileSync(path.join(output, "app.html"), protectedPage);
 } else {
   writeFileSync(path.join(output, "app.html"), html);
-  cpSync(path.join(extension, "src", "offscreen", "clipboard.html"), path.join(output, "clipboard.html"));
-  const manifest: unknown = JSON.parse(readFileSync(path.join(extension, "manifest.json"), "utf8"));
+  if (!isFirefox) cpSync(path.join(extension, "src", "offscreen", "clipboard.html"), path.join(output, "clipboard.html"));
+  const rawManifest: unknown = JSON.parse(readFileSync(path.join(extension, "manifest.json"), "utf8"));
+  if (typeof rawManifest !== "object" || rawManifest === null || Array.isArray(rawManifest)) {
+    throw new Error("Invalid manifest.json");
+  }
   const stamped = releaseVersion();
   const versionFields = stamped
-    ? stamped.version === stamped.versionName
+    ? isFirefox || stamped.version === stamped.versionName
       ? { version: stamped.version }
       : { version: stamped.version, version_name: stamped.versionName }
     : {};
@@ -133,5 +146,23 @@ if (isApp) {
         },
       }
     : {};
-  writeFileSync(path.join(output, "manifest.json"), JSON.stringify(Object.assign({}, manifest, versionFields, localServer), null, 2));
+  const entries = new Map<string, unknown>(Object.entries(Object.assign({}, rawManifest, versionFields, localServer)));
+  if (isFirefox) {
+    entries.delete("minimum_chrome_version");
+    const rawPerms = entries.get("permissions");
+    if (Array.isArray(rawPerms)) {
+      entries.set(
+        "permissions",
+        rawPerms.filter((perm) => perm !== "offscreen")
+      );
+    }
+    entries.set("background", { scripts: ["background.js"], type: "module" });
+    entries.set("browser_specific_settings", {
+      gecko: {
+        id: "keepsake@whyknot.dev",
+        strict_min_version: "128.0",
+      },
+    });
+  }
+  writeFileSync(path.join(output, "manifest.json"), JSON.stringify(Object.fromEntries(entries), null, 2));
 }
