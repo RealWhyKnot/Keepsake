@@ -79,6 +79,22 @@ pub(super) fn find_session(
     Ok(found.map(|(session, _)| session))
 }
 
+pub(super) fn is_session_active(
+    connection: &Connection,
+    id: SessionId,
+    now_ms: u64,
+) -> Result<bool, DbError> {
+    let exists = connection
+        .query_row(
+            "SELECT 1 FROM sessions WHERE id = ?1 AND last_seen_at_ms > ?2",
+            params![id.as_bytes(), now_ms.saturating_sub(IDLE_LIFETIME_MS)],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some();
+    Ok(exists)
+}
+
 pub(super) fn mark_seen(
     connection: &Connection,
     id: SessionId,

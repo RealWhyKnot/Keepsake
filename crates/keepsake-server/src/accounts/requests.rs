@@ -4,7 +4,7 @@ use keepsake_protocol::{RequestNonce, RequestParts, SessionId, SignedRequest};
 use parking_lot::Mutex;
 use rusqlite::{Connection, TransactionBehavior, params};
 
-use super::sessions::{StoredSession, find_session, mark_seen};
+use super::sessions::{StoredSession, find_session, is_session_active, mark_seen};
 use crate::App;
 use crate::db::DbError;
 use crate::error::ApiError;
@@ -78,6 +78,9 @@ fn record_nonce_and_seen(
     expires_at_ms: u64,
 ) -> Result<bool, DbError> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !is_session_active(&transaction, session, now_ms)? {
+        return Ok(false);
+    }
     transaction.execute(
         "DELETE FROM seen_nonces WHERE session_id = ?1 AND nonce = ?2 AND expires_at_ms <= ?3",
         params![session.as_bytes(), nonce.as_slice(), now_ms],
