@@ -25,6 +25,7 @@ keepass = { version = "0.18.9", default-features = false, features = ["save_kdbx
 keepsake-core = { path = "crates/keepsake-core" }
 keepsake-protocol = { path = "crates/keepsake-protocol" }
 opaque-ke = { version = "4.0.1", default-features = false, features = ["ristretto255"] }
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pkcs8", "pem", "arithmetic"] }
 parking_lot = "0.13.0"
 rand_core = "0.6.4"
 rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }

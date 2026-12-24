@@ -5,9 +5,14 @@ use keepass::db::{Database, Entry as FileEntry, GroupId, fields};
 use keepsake_protocol::ItemId;
 use serde::Serialize;
 
-use super::EXTRA_URL_PREFIX;
-use crate::content::{Content, CustomField, Entry, EntryData, Group, PastEntry};
+use super::{
+    EXTRA_URL_PREFIX, KPEX_PASSKEY_CREDENTIAL_ID, KPEX_PASSKEY_PRIVATE_KEY_PEM,
+    KPEX_PASSKEY_RELYING_PARTY, KPEX_PASSKEY_USER_HANDLE, KPEX_PASSKEY_USERNAME,
+};
+use crate::content::{Content, CustomField, Entry, EntryData, Group, PasskeyCredential, PastEntry};
 use crate::error::CoreError;
+use crate::passkey::passkey_from_pem;
+use keepsake_protocol::Blob;
 
 const EXPIRES_FIELD: &str = "Expires";
 
@@ -117,13 +122,63 @@ fn modified_ms(entry: &FileEntry) -> Option<u64> {
     u64::try_from(time.and_utc().timestamp_millis()).ok()
 }
 
+fn extract_passkey(entry: &FileEntry, modified_at_ms: u64) -> Option<PasskeyCredential> {
+    let cred_text = entry.get(KPEX_PASSKEY_CREDENTIAL_ID)?;
+    let pem_text = entry.get(KPEX_PASSKEY_PRIVATE_KEY_PEM)?;
+    let rp_id = entry
+        .get(KPEX_PASSKEY_RELYING_PARTY)?
+        .trim()
+        .to_ascii_lowercase();
+    if rp_id.is_empty() {
+        return None;
+    }
+    let credential_id = Blob::from_text(cred_text)?;
+    let private_key_pkcs8 = passkey_from_pem(pem_text)?;
+    let user_name = entry
+        .get(KPEX_PASSKEY_USERNAME)
+        .unwrap_or_default()
+        .to_owned();
+    let user_handle = entry
+        .get(KPEX_PASSKEY_USER_HANDLE)
+        .and_then(Blob::from_text)
+        .unwrap_or_else(|| Blob(Vec::new()));
+    Some(PasskeyCredential {
+        credential_id,
+        rp_id: rp_id.clone(),
+        rp_name: rp_id,
+        user_handle,
+        user_name: user_name.clone(),
+        user_display_name: user_name,
+        private_key_pkcs8: Blob(private_key_pkcs8),
+        sign_count: 0,
+        created_at_ms: modified_at_ms,
+    })
+}
+
+fn is_kpex_passkey_field(name: &str) -> bool {
+    matches!(
+        name,
+        KPEX_PASSKEY_CREDENTIAL_ID
+            | KPEX_PASSKEY_PRIVATE_KEY_PEM
+            | KPEX_PASSKEY_RELYING_PARTY
+            | KPEX_PASSKEY_USERNAME
+            | KPEX_PASSKEY_USER_HANDLE
+    )
+}
+
 fn imported_data(entry: &FileEntry) -> EntryData {
     let text = |name: &str| entry.get(name).unwrap_or_default().to_owned();
+    let passkeys: Vec<PasskeyCredential> = extract_passkey(entry, modified_ms(entry).unwrap_or(0))
+        .into_iter()
+        .collect();
+    let has_passkey = !passkeys.is_empty();
     let others: BTreeMap<_, _> = entry
         .fields
         .iter()
         .filter(|(name, _)| {
-            !fields::KNOWN_FIELDS.contains(&name.as_str()) && name.as_str() != fields::OTP
+            !fields::KNOWN_FIELDS.contains(&name.as_str())
+                && name.as_str() != fields::OTP
+                && !(has_passkey && is_kpex_passkey_field(name.as_str()))
         })
         .collect();
     let mut urls: Vec<String> = entry.get_url().map(str::to_owned).into_iter().collect();
@@ -157,5 +212,6 @@ fn imported_data(entry: &FileEntry) -> EntryData {
         tags: entry.tags.clone(),
         custom,
         attachments: Vec::new(),
+        passkeys,
     }
 }

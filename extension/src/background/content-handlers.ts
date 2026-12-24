@@ -5,6 +5,7 @@ import { codeToFill, entriesFor, findMatchingData } from "./fill.ts";
 import { saveOne } from "./handlers.ts";
 import { clearTabPendingSave, getPendingSave, setPendingSave, takePendingSave } from "./pending-saves.ts";
 import { findSession, postponeLock, requireSession, type Session } from "./session.ts";
+import { handlePasskeyAssert, handlePasskeyCreate, handlePasskeyPrepareCreate, handlePasskeyPrepareGet } from "./passkey-handlers.ts";
 import * as storage from "./storage.ts";
 
 const MAX_TITLE_CHARS = 256;
@@ -158,6 +159,7 @@ const handleSaveCaptured = async (tabId: number, origin: string, rawTitle: strin
       tags: [],
       custom: [],
       attachments: [],
+      passkeys: [],
     };
     await saveOne(session.vault.saveEntry(JSON.stringify({ id: null, data: nextData, group: null }), now));
   }
@@ -201,6 +203,22 @@ export const handleContentMessage = async (name: ContentRequestName, message: un
       check(contentRequests.openUnlock, message, "the unlock request");
       await openOrFocusApp();
       return { isOpened: true };
+    }
+    case "passkeyPrepareCreate": {
+      const request = check(contentRequests.passkeyPrepareCreate, message, "the passkey prepare request");
+      return handlePasskeyPrepareCreate(pageUrl, request);
+    }
+    case "passkeyCreate": {
+      const request = check(contentRequests.passkeyCreate, message, "the passkey create request");
+      return handlePasskeyCreate(pageUrl, request);
+    }
+    case "passkeyPrepareGet": {
+      const request = check(contentRequests.passkeyPrepareGet, message, "the passkey list request");
+      return handlePasskeyPrepareGet(pageUrl, request);
+    }
+    case "passkeyAssert": {
+      const request = check(contentRequests.passkeyAssert, message, "the passkey sign request");
+      return handlePasskeyAssert(pageUrl, request);
     }
   }
 };

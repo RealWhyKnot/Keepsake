@@ -42,4 +42,6 @@ pub enum CoreError {
     BadGeneratorOptions,
     #[error("That KeePass file couldn't be opened: {reason}")]
     KeePassFile { reason: String },
+    #[error("Passkey error: {reason}")]
+    Passkey { reason: String },
 }

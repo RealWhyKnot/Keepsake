@@ -64,6 +64,8 @@ if (!isApp) {
   await build({
     entryPoints: {
       autofill: path.join(extension, "src", "content", "autofill.ts"),
+      "webauthn-main": path.join(extension, "src", "content", "webauthn-main.ts"),
+      "webauthn-bridge": path.join(extension, "src", "content", "webauthn-bridge.ts"),
     },
     bundle: true,
     format: "iife",
@@ -105,6 +107,19 @@ if (isApp) {
         host_permissions: ["http://127.0.0.1/*"],
         optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
         content_scripts: [
+          {
+            matches: ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"],
+            js: ["webauthn-main.js"],
+            run_at: "document_start",
+            world: "MAIN",
+            all_frames: false,
+          },
+          {
+            matches: ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"],
+            js: ["webauthn-bridge.js"],
+            run_at: "document_start",
+            all_frames: false,
+          },
           {
             matches: ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"],
             js: ["autofill.js"],

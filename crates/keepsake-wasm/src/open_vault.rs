@@ -1,9 +1,9 @@
-use keepsake_core::{EntryData, Vault, is_same_site};
-use keepsake_protocol::ItemId;
+use keepsake_core::{Content, EntryData, Vault, is_same_site, validate_rp_id};
 use keepsake_protocol::wire::{
     LARGEST_PAGE_ITEMS, LARGEST_REQUEST_BYTES, PushRequest, VaultHeader,
 };
-use serde::Deserialize;
+use keepsake_protocol::{Blob, ItemId};
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::JsError;
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -21,6 +21,19 @@ struct EntryInput {
     id: Option<ItemId>,
     data: EntryData,
     group: Option<ItemId>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PasskeyMatch {
+    entry_id: ItemId,
+    title: String,
+    credential_id: Blob,
+    rp_id: String,
+    rp_name: String,
+    user_name: String,
+    user_display_name: String,
+    created_at_ms: u64,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +131,32 @@ impl OpenVault {
         let mut entries = self.0.entries();
         entries.retain(|entry| entry.urls.iter().any(|saved| is_same_site(saved, page)));
         write(&entries)
+    }
+
+    #[wasm_bindgen(js_name = passkeysFor)]
+    pub fn passkeys_for(&self, origin: &str, rp_id: &str) -> Result<String, JsError> {
+        let rp = (!rp_id.is_empty()).then_some(rp_id);
+        let (_, effective_rp) = validate_rp_id(origin, rp)?;
+        let mut matches = Vec::new();
+        for (id, content) in self.0.contents() {
+            if let Content::Entry(entry) = content {
+                for passkey in &entry.data.passkeys {
+                    if passkey.rp_id == effective_rp {
+                        matches.push(PasskeyMatch {
+                            entry_id: id,
+                            title: entry.data.title.clone(),
+                            credential_id: passkey.credential_id.clone(),
+                            rp_id: passkey.rp_id.clone(),
+                            rp_name: passkey.rp_name.clone(),
+                            user_name: passkey.user_name.clone(),
+                            user_display_name: passkey.user_display_name.clone(),
+                            created_at_ms: passkey.created_at_ms,
+                        });
+                    }
+                }
+            }
+        }
+        write(&matches)
     }
 
     #[wasm_bindgen(js_name = saveEntry)]

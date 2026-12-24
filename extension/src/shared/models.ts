@@ -12,6 +12,19 @@ export const isAttachmentMeta = shape({
 });
 export type AttachmentMeta = Guarded<typeof isAttachmentMeta>;
 
+export const isPasskeyCredential = shape({
+  credentialId: isText,
+  rpId: isText,
+  rpName: isText,
+  userHandle: isText,
+  userName: isText,
+  userDisplayName: isText,
+  privateKeyPkcs8: isText,
+  signCount: isCount,
+  createdAtMs: isCount,
+});
+export type PasskeyCredential = Guarded<typeof isPasskeyCredential>;
+
 export const isEntryData = shape({
   title: isText,
   username: isText,
@@ -22,6 +35,7 @@ export const isEntryData = shape({
   tags: listOf(isText),
   custom: listOf(isCustomField),
   attachments: listOf(isAttachmentMeta),
+  passkeys: listOf(isPasskeyCredential),
 });
 export type EntryData = Guarded<typeof isEntryData>;
 

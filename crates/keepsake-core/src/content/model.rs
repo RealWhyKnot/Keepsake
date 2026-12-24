@@ -38,6 +38,39 @@ pub struct EntryData {
     pub tags: Vec<String>,
     pub custom: Vec<CustomField>,
     pub attachments: Vec<AttachmentMeta>,
+    pub passkeys: Vec<PasskeyCredential>,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasskeyCredential {
+    pub credential_id: Blob,
+    pub rp_id: String,
+    pub rp_name: String,
+    pub user_handle: Blob,
+    pub user_name: String,
+    pub user_display_name: String,
+    pub private_key_pkcs8: Blob,
+    pub sign_count: u32,
+    pub created_at_ms: u64,
+}
+
+impl Zeroize for PasskeyCredential {
+    fn zeroize(&mut self) {
+        self.credential_id.0.zeroize();
+        self.rp_id.zeroize();
+        self.rp_name.zeroize();
+        self.user_handle.0.zeroize();
+        self.user_name.zeroize();
+        self.user_display_name.zeroize();
+        self.private_key_pkcs8.0.zeroize();
+    }
+}
+
+impl std::fmt::Debug for PasskeyCredential {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("PasskeyCredential([redacted])")
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

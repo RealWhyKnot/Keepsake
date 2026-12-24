@@ -120,6 +120,11 @@ fn merge_entries(base: Option<&Entry>, local: &Entry, remote: &Entry) -> Entry {
             &local.data.attachments,
             &remote.data.attachments,
         ),
+        passkeys: merging.pick(
+            old.map(|data| &data.passkeys),
+            &local.data.passkeys,
+            &remote.data.passkeys,
+        ),
     };
     let mut history = [local.history.as_slice(), remote.history.as_slice()].concat();
     if merging.has_conflict {

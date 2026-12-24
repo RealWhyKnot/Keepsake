@@ -5,9 +5,13 @@ use keepass::config::{DatabaseConfig, InnerCipherConfig, KdfConfig, OuterCipherC
 use keepass::db::{Database, Entry as FileEntry, GroupId, GroupMut, Value, fields};
 use keepsake_protocol::ItemId;
 
-use super::EXTRA_URL_PREFIX;
+use super::{
+    EXTRA_URL_PREFIX, KPEX_PASSKEY_CREDENTIAL_ID, KPEX_PASSKEY_PRIVATE_KEY_PEM,
+    KPEX_PASSKEY_RELYING_PARTY, KPEX_PASSKEY_USER_HANDLE, KPEX_PASSKEY_USERNAME,
+};
 use crate::content::{Content, EntryData, Group};
 use crate::error::CoreError;
+use crate::passkey::passkey_to_pem;
 use crate::secrets::check_master_password;
 
 const EXPORT_PASSES: u64 = 4;
@@ -126,6 +130,15 @@ fn export_data(exported: &mut FileEntry, data: &EntryData) {
             Value::unprotected(field.value.clone())
         };
         exported.set(&field.name, value);
+    }
+    if let Some(passkey) = data.passkeys.first()
+        && let Some(pem) = passkey_to_pem(&passkey.private_key_pkcs8.0)
+    {
+        exported.set_unprotected(KPEX_PASSKEY_CREDENTIAL_ID, passkey.credential_id.to_text());
+        exported.set_protected(KPEX_PASSKEY_PRIVATE_KEY_PEM, pem.as_str());
+        exported.set_unprotected(KPEX_PASSKEY_RELYING_PARTY, &passkey.rp_id);
+        exported.set_unprotected(KPEX_PASSKEY_USERNAME, &passkey.user_name);
+        exported.set_unprotected(KPEX_PASSKEY_USER_HANDLE, passkey.user_handle.to_text());
     }
     exported.tags.clone_from(&data.tags);
 }

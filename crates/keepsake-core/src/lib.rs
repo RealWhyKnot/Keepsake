@@ -6,6 +6,7 @@ mod generator;
 mod header;
 mod kdbx;
 mod matching;
+mod passkey;
 mod seal;
 mod secrets;
 mod sharing;
@@ -19,7 +20,8 @@ pub use attachments::{
     attachment_chunk_count, new_attachment_key, open_attachment_chunk, seal_attachment_chunk,
 };
 pub use content::{
-    AttachmentMeta, Content, CustomField, Entry, EntryData, Group, PastEntry, merge,
+    AttachmentMeta, Content, CustomField, Entry, EntryData, Group, PasskeyCredential, PastEntry,
+    merge,
 };
 pub use error::CoreError;
 pub use generator::{PassphraseOptions, PasswordOptions, passphrase, password};
@@ -29,6 +31,10 @@ pub use header::{
 };
 pub use kdbx::{ImportReport, export_kdbx, import_kdbx};
 pub use matching::{is_public_suffix, is_same_site};
+pub use passkey::{
+    AssertedPasskey, CreatePasskeyRequest, CreatedPasskey, assert_passkey, create_passkey,
+    validate_rp_id,
+};
 pub use secrets::{
     LONGEST_PASSWORD, SHORTEST_PASSWORD, SecretKey, check_master_password, check_new_passwords,
     check_server_password,

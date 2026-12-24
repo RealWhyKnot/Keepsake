@@ -1,5 +1,5 @@
 import { bytesToBase64, formatBytes } from "../shared/bytes.ts";
-import type { AttachmentMeta, Entry, EntryData } from "../shared/models.ts";
+import type { AttachmentMeta, Entry, EntryData, PasskeyCredential } from "../shared/models.ts";
 import { ask } from "./api.ts";
 import { element, field, form, iconButton, report, secretField, textButton } from "./dom.ts";
 import type { PlacedGroup } from "./group-tree.ts";
@@ -18,7 +18,18 @@ type EditorOptions = {
   cancel: () => Promise<void>;
 };
 
-const EMPTY: EntryData = { title: "", username: "", password: "", urls: [], notes: "", otp: "", tags: [], custom: [], attachments: [] };
+const EMPTY: EntryData = {
+  title: "",
+  username: "",
+  password: "",
+  urls: [],
+  notes: "",
+  otp: "",
+  tags: [],
+  custom: [],
+  attachments: [],
+  passkeys: [],
+};
 const CHUNK_SIZE = 65_536;
 const CHUNKS_PER_BATCH = 16;
 const MAX_ATTACHMENT_BYTES = 52_428_800;
@@ -197,6 +208,26 @@ export const entryEditor = (options: EditorOptions) => {
       });
   });
 
+  const passkeys: PasskeyCredential[] = [...data.passkeys];
+  const passkeyList = element("div", { class: "attachment-list" });
+  const renderPasskeys = (): void => {
+    passkeyList.replaceChildren(
+      ...passkeys.map((item) =>
+        element(
+          "div",
+          { class: "attachment-row" },
+          element("span", { class: "value" }, item.userName === "" ? item.rpId : `${item.rpId} (${item.userName})`),
+          iconButton("remove", `Remove passkey ${item.rpId}`, () => {
+            const index = passkeys.findIndex((candidate) => candidate.credentialId === item.credentialId);
+            if (index >= 0) passkeys.splice(index, 1);
+            renderPasskeys();
+          })
+        )
+      )
+    );
+  };
+  renderPasskeys();
+
   addCustom.prepend(icon("plus"));
   const read = (): EntryData => ({
     title: title.value.trim(),
@@ -208,6 +239,7 @@ export const entryEditor = (options: EditorOptions) => {
     tags: splitText(tags.value, ","),
     custom: customs.flatMap(({ read }) => read()),
     attachments: [...attachments],
+    passkeys: [...passkeys],
   });
   const snapshot = (): string => JSON.stringify([read(), group.value]);
   const original = snapshot();
@@ -243,10 +275,14 @@ export const entryEditor = (options: EditorOptions) => {
   };
   const more = element(
     "details",
-    { class: "more", open: data.otp !== "" || data.tags.length > 0 || data.custom.length > 0 || data.attachments.length > 0 },
+    {
+      class: "more",
+      open: data.otp !== "" || data.tags.length > 0 || data.custom.length > 0 || data.attachments.length > 0 || data.passkeys.length > 0,
+    },
     element("summary", {}, "One-time code, tags, files and extra fields"),
     secretField("One-time code setup", otp, element("small", {}, "The setup key or otpauth link")),
     field("Tags", tags, element("small", {}, "Separate tags with commas")),
+    ...(passkeys.length === 0 ? [] : [element("div", { class: "field" }, element("span", { class: "field-label" }, "Passkeys"), passkeyList)]),
     element("div", { class: "field" }, element("span", { class: "field-label" }, "Attachments"), attachmentList, filePicker, attachButton),
     element("div", { class: "field" }, element("span", { class: "field-label" }, "Extra fields"), customList, addCustom)
   );

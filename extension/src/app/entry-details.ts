@@ -1,6 +1,6 @@
 import { saveFile } from "#platform/page";
 import { base64ToBytes, formatBytes } from "../shared/bytes.ts";
-import type { AttachmentMeta, Entry, EntryData } from "../shared/models.ts";
+import type { AttachmentMeta, Entry, EntryData, PasskeyCredential } from "../shared/models.ts";
 import { ask, copyButton } from "./api.ts";
 import { type Child, confirmChoice, element, iconButton, messageOf, revealButton, textButton } from "./dom.ts";
 import { entryMark } from "./entry-list.ts";
@@ -140,10 +140,17 @@ const attachmentRow = (attachment: AttachmentMeta): HTMLElement =>
     iconButton("download", `Download ${attachment.name}`, () => downloadAttachment(attachment))
   );
 
+const passkeyRow = (passkey: PasskeyCredential): HTMLElement => {
+  const account = passkey.userName || passkey.userDisplayName;
+  const label = account === "" ? passkey.rpId : `${passkey.rpId} (${account})`;
+  return row("password", "Passkey", element("span", { class: "value" }, label));
+};
+
 const fields = (data: EntryData, signal: AbortSignal, tag?: DetailActions["tag"]): HTMLElement[] => {
   const login = [
     ...(data.username === "" ? [] : [plainRow("user", "Username", data.username)]),
     ...(data.password === "" ? [] : [hiddenRow("password", "Password", data.password)]),
+    ...data.passkeys.map(passkeyRow),
     ...(data.otp === "" ? [] : [codeRow(data.otp, signal)]),
     ...data.urls.map(siteRow),
   ];
@@ -206,18 +213,10 @@ export const entryDetails = (id: string, entry: Entry, actions: DetailActions): 
           else await ask("removeShared", { vaultId: actions.vaultId, id });
           await actions.changed();
         });
-  const edit =
-    actions.edit === undefined
-      ? undefined
-      : textButton("Edit", actions.edit, { class: "edit", "aria-keyshortcuts": "F2", title: "Edit (F2)" });
+  const edit = actions.edit === undefined ? undefined : textButton("Edit", actions.edit, { class: "edit", "aria-keyshortcuts": "F2", title: "Edit (F2)" });
   edit?.prepend(icon("edit"));
   const { group, fill } = actions;
-  const buttons = element(
-    "div",
-    { class: "entry-tools" },
-    ...(fill ? [textButton("Fill", fill, { class: "primary" })] : []),
-    ...(edit ? [edit] : [])
-  );
+  const buttons = element("div", { class: "entry-tools" }, ...(fill ? [textButton("Fill", fill, { class: "primary" })] : []), ...(edit ? [edit] : []));
   const location = group ? [element("p", { class: "location", title: group }, icon("folder"), element("span", {}, group))] : [];
   const name = element("div", { class: "entry-name" }, element("h2", {}, entry.data.title || "Untitled"), ...location);
   const heading = element("header", { class: "entry-heading" }, entryMark(entry.data), name, buttons);
