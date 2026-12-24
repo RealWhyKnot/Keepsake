@@ -11,7 +11,10 @@ internal sealed class ServerConnection : IDisposable
     private const string Changes = "/api/v1/vault/items?cursor=";
     private const string Devices = "/api/v1/devices/";
     private const string Attachments = "/api/v1/vault/attachments/";
+    private const string SharedVaults = "/api/v1/shared-vaults/";
+    private const string Users = "/api/v1/users/";
     private static readonly SearchValues<char> LowerHex = SearchValues.Create("0123456789abcdef");
+    private static readonly SearchValues<char> UsernameChars = SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789._-@");
     private readonly bool _allowLoopback;
     private readonly HttpClient _client;
     private readonly SocketsHttpHandler _handler;
@@ -76,18 +79,56 @@ internal sealed class ServerConnection : IDisposable
         return query.Length <= 48 && query.All(c => char.IsAsciiDigit(c) || c is 's' or 't' or 'a' or 'r' or 'c' or 'o' or 'u' or 'n' or '=' or '&');
     }
 
+    private static bool IsUserKeysGet(string path)
+    {
+        if (!path.StartsWith(Users, StringComparison.Ordinal) || !path.EndsWith("/keys", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> username = path.AsSpan(Users.Length, path.Length - Users.Length - "/keys".Length);
+        return username.Length is >= 1 and <= 64 && username.IndexOfAnyExcept(UsernameChars) < 0;
+    }
+
+    private static bool IsSharedVaultExact(string path) =>
+        path.StartsWith(SharedVaults, StringComparison.Ordinal) && IsHex32(path.AsSpan(SharedVaults.Length));
+
+    private static bool IsSharedVaultSuffix(string path, string suffix)
+    {
+        if (!path.StartsWith(SharedVaults, StringComparison.Ordinal) || !path.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> id = path.AsSpan(SharedVaults.Length, path.Length - SharedVaults.Length - suffix.Length);
+        return IsHex32(id);
+    }
+
+    private static bool IsSharedChangesGet(string path)
+    {
+        int queryIndex = path.IndexOf("?cursor=", StringComparison.Ordinal);
+        if (queryIndex < 0 || !IsSharedVaultSuffix(path[..queryIndex], "/items"))
+        {
+            return false;
+        }
+
+        string cursor = path[(queryIndex + "?cursor=".Length)..];
+        return cursor.Length is >= 1 and <= 20 && cursor.All(char.IsAsciiDigit);
+    }
+
     private static bool IsPublicAuthRoute(HttpMethod method, string path) =>
         method == HttpMethod.Post && path is "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish";
 
     private static HttpMethod MethodFor(string method, string path) => (method, path) switch
     {
         ("POST", "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish" or
-            "/api/v1/account/password/start" or "/api/v1/account/password/finish" or "/api/v1/vault/rotate") => HttpMethod.Post,
-        ("GET", "/api/v1/devices" or "/api/v1/vault") => HttpMethod.Get,
-        ("GET", _) when IsPage(path) || IsAttachmentChunksGet(path) => HttpMethod.Get,
-        ("PUT", "/api/v1/vault" or "/api/v1/vault/items") => HttpMethod.Put,
-        ("PUT", _) when IsAttachmentChunksPut(path) => HttpMethod.Put,
-        ("DELETE", _) when IsDevice(path) || IsAttachmentDelete(path) => HttpMethod.Delete,
+            "/api/v1/account/password/start" or "/api/v1/account/password/finish" or "/api/v1/vault/rotate" or "/api/v1/shared-vaults") => HttpMethod.Post,
+        ("POST", _) when IsSharedVaultSuffix(path, "/members") || IsSharedVaultSuffix(path, "/rotate") => HttpMethod.Post,
+        ("GET", "/api/v1/devices" or "/api/v1/vault" or "/api/v1/account/keys" or "/api/v1/shared-vaults") => HttpMethod.Get,
+        ("GET", _) when IsPage(path) || IsAttachmentChunksGet(path) || IsUserKeysGet(path) || IsSharedChangesGet(path) => HttpMethod.Get,
+        ("PUT", "/api/v1/vault" or "/api/v1/vault/items" or "/api/v1/account/keys") => HttpMethod.Put,
+        ("PUT", _) when IsAttachmentChunksPut(path) || IsSharedVaultSuffix(path, "/items") => HttpMethod.Put,
+        ("DELETE", _) when IsDevice(path) || IsAttachmentDelete(path) || IsSharedVaultExact(path) => HttpMethod.Delete,
         _ => throw new InvalidDataException("Unknown server request."),
     };
 

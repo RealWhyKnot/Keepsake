@@ -2,6 +2,7 @@ import { isCachedItem, type SyncStatus } from "../shared/models.ts";
 import { callServer, OfflineError, ServerError, type ServerRequest } from "../shared/server.ts";
 import { decode, isCount, isText, listOf, shape } from "../shared/shape.ts";
 import { findSession, isCurrentSession, reloadSession, type Session } from "./session.ts";
+import { syncSharedVaults } from "./shared.ts";
 import * as storage from "./storage.ts";
 
 const MOST_PAGES = 1_000;
@@ -72,7 +73,10 @@ const syncOnce = async (session: Session): Promise<void> => {
   for (let round = 0; round < MOST_ROUNDS; round += 1) {
     await pull(session);
     if (!isCurrentSession(session)) return;
-    if (!(await push(session))) return;
+    if (!(await push(session))) {
+      await syncSharedVaults(session);
+      return;
+    }
   }
   throw new ServerError("stuck", "The server keeps refusing changes. Sync has stopped.");
 };

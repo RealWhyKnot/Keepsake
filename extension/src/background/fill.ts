@@ -10,8 +10,25 @@ export const activePage = async (): Promise<{ tabId: number; url: string } | und
   return { tabId: tab.id, url: tab.url };
 };
 
-export const entriesFor = (session: Session, url: string): EntrySummary[] =>
-  decode(listOf(isEntrySummary), session.vault.entriesFor(url), "the matching entries");
+export const entriesFor = (session: Session, url: string): EntrySummary[] => {
+  const results = [...decode(listOf(isEntrySummary), session.vault.entriesFor(url), "the matching entries")];
+  for (const shared of session.shared.vaults.values()) {
+    results.push(...decode(listOf(isEntrySummary), shared.vault.entriesFor(url), "the shared matching entries"));
+  }
+  return results;
+};
+
+const findMatchingData = (session: Session, url: string, id: string): EntryData | undefined => {
+  if (decode(listOf(isEntrySummary), session.vault.entriesFor(url), "the matching entries").some((entry) => entry.id === id)) {
+    return decode(isEntry, session.vault.entry(id), "the entry").data;
+  }
+  for (const shared of session.shared.vaults.values()) {
+    if (decode(listOf(isEntrySummary), shared.vault.entriesFor(url), "the shared matching entries").some((entry) => entry.id === id)) {
+      return decode(isEntry, shared.vault.entry(id), "the shared entry").data;
+    }
+  }
+  return undefined;
+};
 
 const codeToFill = (data: EntryData): string => {
   if (data.otp === "") return "";
@@ -25,10 +42,10 @@ const codeToFill = (data: EntryData): string => {
 
 export const fillEntry = async (session: Session, id: string): Promise<void> => {
   const page = await activePage();
-  if (page === undefined || !entriesFor(session, page.url).some((entry) => entry.id === id)) {
+  const data = page === undefined ? undefined : findMatchingData(session, page.url, id);
+  if (page === undefined || data === undefined) {
     throw new Error("This entry belongs to a different site, so it wasn't filled.");
   }
-  const { data } = decode(isEntry, session.vault.entry(id), "the entry");
   const current = await activePage();
   if (current?.tabId !== page.tabId || new URL(current.url).origin !== new URL(page.url).origin) {
     throw new Error("The page changed, so nothing was filled.");

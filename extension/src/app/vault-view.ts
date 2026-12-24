@@ -1,4 +1,4 @@
-import type { Entry, EntrySummary, VaultState } from "../shared/models.ts";
+import type { Entry, EntrySummary, SharedVaultInfo, VaultState } from "../shared/models.ts";
 import { ask, copy } from "./api.ts";
 import { brand, confirmChoice, element, iconButton, messageOf, report, tell, textButton } from "./dom.ts";
 import { entryDetails } from "./entry-details.ts";
@@ -8,6 +8,7 @@ import { EntryList } from "./entry-list.ts";
 import { groupList } from "./groups.ts";
 import { icon } from "./icons.ts";
 import { openSettings } from "./settings.ts";
+import { openCreateSharedVault, openManageSharedVault } from "./shared-dialog.ts";
 import { toolbar } from "./toolbar.ts";
 
 type VaultViewOptions = { openFullPage: (() => Promise<void>) | undefined; refresh: () => Promise<void> };
@@ -31,6 +32,8 @@ export class VaultView {
   readonly #stop = new AbortController();
   readonly #split = matchMedia("(width >= 720px)");
   #state: VaultState;
+  #sharedVaults: SharedVaultInfo[] = [];
+  #activeShared: string | undefined;
   #index = indexEntries([], []);
   #matches = new Set<string>();
   #site: string | undefined;
@@ -96,15 +99,33 @@ export class VaultView {
     this.node.remove();
   }
 
+  #canWrite(): boolean {
+    if (this.#activeShared === undefined) return true;
+    const shared = this.#sharedVaults.find((vault) => vault.id === this.#activeShared);
+    return shared !== undefined && shared.role !== "viewer";
+  }
+
   async refresh(state: VaultState): Promise<void> {
     this.#state = state;
     const text = state.problem === "" && state.sync === "offline" ? "Offline. Changes sync when the server is back." : state.problem;
     this.#banner.textContent = text;
     this.#banner.hidden = text === "";
     this.#banner.dataset.kind = state.sync;
-    const [{ entries, groups }, matches] = await Promise.all([ask("list"), this.#options.openFullPage ? ask("matches") : { site: null, entries: [] }]);
-    if (this.#stop.signal.aborted) return;
-    const lists = JSON.stringify([entries, groups, matches]);
+    const isAborted = (): boolean => this.#stop.signal.aborted;
+    const sharedVaults = await ask("sharedVaults");
+    if (isAborted()) return;
+    this.#sharedVaults = sharedVaults;
+    if (this.#activeShared !== undefined && !sharedVaults.some((vault) => vault.id === this.#activeShared)) {
+      this.#activeShared = undefined;
+      this.#scope = { kind: "all" };
+      this.#selected = undefined;
+    }
+    const [{ entries, groups }, matches] = await Promise.all([
+      this.#activeShared === undefined ? ask("list") : ask("sharedList", { vaultId: this.#activeShared }),
+      this.#options.openFullPage ? ask("matches") : { site: null, entries: [] },
+    ]);
+    if (isAborted()) return;
+    const lists = JSON.stringify([this.#activeShared, sharedVaults, entries, groups, matches]);
     if (lists === this.#shownLists) return;
     this.#shownLists = lists;
     this.#index = indexEntries(entries, groups);
@@ -119,6 +140,17 @@ export class VaultView {
       this.#scope = { kind: "all" };
     this.#showGroups();
     this.#showList();
+  }
+
+  async #selectVault(vaultId: string | undefined): Promise<void> {
+    if (!(await this.#canLeave())) return;
+    this.#editor = undefined;
+    this.#activeShared = vaultId;
+    this.#scope = { kind: "all" };
+    this.#selected = undefined;
+    this.#shownLists = "";
+    this.#tools.search.value = "";
+    await this.refresh(this.#state);
   }
 
   #showGroups(): void {
@@ -139,6 +171,21 @@ export class VaultView {
         selected: this.#scope,
         select: (next) => this.#changeScope(next),
         changed: this.#options.refresh,
+        sharedVaults: this.#sharedVaults,
+        activeShared: this.#activeShared,
+        canWrite: this.#canWrite(),
+        selectVault: (vaultId) => this.#selectVault(vaultId),
+        createShared: () =>
+          openCreateSharedVault(async (vaultId) => {
+            this.#activeShared = vaultId;
+            this.#shownLists = "";
+            await this.#options.refresh();
+          }),
+        manageShared: (vault) =>
+          openManageSharedVault(vault, this.#state.username, async () => {
+            this.#shownLists = "";
+            await this.#options.refresh();
+          }),
       })
     );
     if (shouldRefocus) {
@@ -177,7 +224,7 @@ export class VaultView {
     const isSearching = words.length !== 0;
     const isEmpty = this.#index.entries.length === 0;
     this.#tools.results.value = isSearching ? (visible.length === 1 ? "1 match" : `${visible.length.toLocaleString()} matches`) : "";
-    this.#tools.add.hidden = isEmpty;
+    this.#tools.add.hidden = isEmpty || !this.#canWrite();
     this.#tools.search.disabled = isEmpty;
     this.node.dataset.empty = String(isEmpty);
     if (!this.#editor && !visible.some(({ id }) => id === this.#selected)) {
@@ -205,11 +252,12 @@ export class VaultView {
     const empty = element("div", { class: "welcome" }, icon(isSearching ? "search" : isEmpty ? "password" : "folderOpen"), element("h2", {}, title));
     if (isSearching) {
       empty.append(textButton("Clear search", () => this.#clearSearch(), { class: "quiet" }));
-    } else {
+    } else if (this.#canWrite()) {
       const add = textButton("Add an entry", () => this.#edit(), { class: "primary" });
       add.prepend(icon("plus"));
       empty.append(add);
-      if (isEmpty) empty.append(textButton("Import from KeePass", () => openSettings(this.#state, "import", this.#options.refresh), { class: "quiet" }));
+      if (isEmpty && this.#activeShared === undefined)
+        empty.append(textButton("Import from KeePass", () => openSettings(this.#state, "import", this.#options.refresh), { class: "quiet" }));
     }
     this.#list.empty(empty);
   }
@@ -249,13 +297,15 @@ export class VaultView {
     this.node.dataset.showing = "detail";
     this.#detail.setAttribute("aria-busy", "true");
     try {
-      const entry = await ask("entry", { id });
+      const vaultId = this.#activeShared;
+      const entry = vaultId === undefined ? await ask("entry", { id }) : await ask("sharedEntry", { vaultId, id });
       if (signal.aborted) return;
       this.#detail.replaceChildren(
         entryDetails(id, entry, {
           signal,
           group,
-          edit: () => this.#edit({ id, entry }),
+          vaultId,
+          edit: this.#canWrite() ? () => this.#edit({ id, entry }) : undefined,
           changed: this.#options.refresh,
           tag: (name) => this.#changeScope({ kind: "tag", name }),
           fill: canFill ? () => this.#fill(id) : undefined,
@@ -308,6 +358,7 @@ export class VaultView {
     this.#clearDetail();
     this.#editor = entryEditor({
       id: existing?.id ?? null,
+      vaultId: this.#activeShared,
       entry: existing?.entry,
       group: this.#scope.kind === "group" ? this.#scope.id : null,
       tag: this.#scope.kind === "tag" ? this.#scope.name : undefined,
@@ -402,7 +453,8 @@ export class VaultView {
   }
 
   async #copyField(id: string, name: "username" | "password"): Promise<void> {
-    const value = await ask("entryField", { id, field: name });
+    const vaultId = this.#activeShared;
+    const value = vaultId === undefined ? await ask("entryField", { id, field: name }) : await ask("sharedEntryField", { vaultId, id, field: name });
     if (this.#selected === id && !this.#stop.signal.aborted && value !== "") await copy(value, name === "username" ? "Username" : "Password");
   }
 }

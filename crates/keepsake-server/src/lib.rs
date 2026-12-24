@@ -7,6 +7,7 @@ mod db;
 mod error;
 mod http;
 mod limits;
+mod sharing;
 mod vaults;
 
 use std::sync::Arc;

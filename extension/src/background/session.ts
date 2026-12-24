@@ -3,6 +3,7 @@ import { DeviceSignIn, OpenVault } from "../generated/keepsake_wasm.js";
 import type { Account } from "../shared/models.ts";
 import { decode, isText, shape } from "../shared/shape.ts";
 import { loadWasm } from "../shared/wasm.ts";
+import { SharedStore } from "./shared.ts";
 import * as storage from "./storage.ts";
 
 const MINUTE_MS = 60_000;
@@ -13,6 +14,8 @@ export type Session = {
   account: Account;
   vault: OpenVault;
   signIn: DeviceSignIn;
+  personalKey: Uint8Array;
+  shared: SharedStore;
   lockAtMs: number;
   abort: AbortController;
   generation: number;
@@ -54,7 +57,17 @@ const restore = async (generation: number, abort: AbortController): Promise<Sess
       signIn.free();
       return undefined;
     }
-    return { account, vault, signIn, lockAtMs: unlocked.lockAtMs, abort, generation };
+    const personalKey = Uint8Array.from(key);
+    return {
+      account,
+      vault,
+      signIn,
+      personalKey,
+      shared: new SharedStore(),
+      lockAtMs: unlocked.lockAtMs,
+      abort,
+      generation,
+    };
   } catch (error) {
     vault?.free();
     signIn?.free();
@@ -101,6 +114,8 @@ export const requireSession = async (): Promise<Session> => {
 
 const close = async (previous: Promise<Session | undefined>): Promise<void> => {
   const session = await previous;
+  session?.shared.free();
+  session?.personalKey.fill(0);
   session?.vault.free();
   session?.signIn.free();
 };

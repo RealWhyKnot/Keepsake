@@ -41,6 +41,34 @@ pub(crate) fn router(app: Arc<App>) -> Router {
             "/api/v1/account/password/finish",
             post(handlers::password_change_finish),
         )
+        .route(
+            "/api/v1/account/keys",
+            get(handlers::get_account_keys).put(handlers::put_account_keys),
+        )
+        .route(
+            "/api/v1/users/{username}/keys",
+            get(handlers::get_user_keys),
+        )
+        .route(
+            "/api/v1/shared-vaults",
+            get(handlers::list_shared_vaults).post(handlers::create_shared_vault),
+        )
+        .route(
+            "/api/v1/shared-vaults/{id}",
+            delete(handlers::delete_shared_vault),
+        )
+        .route(
+            "/api/v1/shared-vaults/{id}/items",
+            get(handlers::get_shared_changes).put(handlers::put_shared_items),
+        )
+        .route(
+            "/api/v1/shared-vaults/{id}/members",
+            post(handlers::add_shared_member),
+        )
+        .route(
+            "/api/v1/shared-vaults/{id}/rotate",
+            post(handlers::rotate_shared_vault),
+        )
         .route("/api/v1/devices", get(handlers::get_devices))
         .route("/api/v1/devices/{id}", delete(handlers::delete_device))
         .route_layer(from_fn_with_state(

@@ -63,6 +63,33 @@ export type OneTimeCode = Guarded<typeof isOneTimeCode>;
 export const isDevice = shape({ id: isText, name: isText, createdAtMs: isCount, lastSeenAtMs: isCount, isCurrent: isFlag });
 export type Device = Guarded<typeof isDevice>;
 
+export const isSharedRole = oneOf(["owner", "editor", "viewer"]);
+export type SharedRole = Guarded<typeof isSharedRole>;
+
+export const isSharedMemberInfo = shape({
+  username: isText,
+  role: isSharedRole,
+  fingerprint: isText,
+});
+export type SharedMemberInfo = Guarded<typeof isSharedMemberInfo>;
+
+export const isSharedVaultInfo = shape({
+  id: isText,
+  name: isText,
+  role: isSharedRole,
+  epoch: isCount,
+  members: listOf(isSharedMemberInfo),
+});
+export type SharedVaultInfo = Guarded<typeof isSharedVaultInfo>;
+
+export const isUserKeyInfo = shape({
+  username: isText,
+  exchangePublic: isText,
+  signingPublic: isText,
+  fingerprint: isText,
+});
+export type UserKeyInfo = Guarded<typeof isUserKeyInfo>;
+
 export const isImportReport = shape({ entries: isCount, groups: isCount, skippedAttachments: isCount, skippedInRecycleBin: isCount });
 export type ImportReport = Guarded<typeof isImportReport>;
 

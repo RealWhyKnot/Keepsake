@@ -237,6 +237,136 @@ pub struct AttachmentChunksResponse {
     pub chunks: Vec<AttachmentChunk>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SharedRole {
+    Owner,
+    Editor,
+    Viewer,
+}
+
+impl SharedRole {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Editor => "editor",
+            Self::Viewer => "viewer",
+        }
+    }
+
+    #[must_use]
+    pub fn from_db(text: &str) -> Option<Self> {
+        match text {
+            "owner" => Some(Self::Owner),
+            "editor" => Some(Self::Editor),
+            "viewer" => Some(Self::Viewer),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn can_write(self) -> bool {
+        matches!(self, Self::Owner | Self::Editor)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountKeysRequest {
+    pub exchange_public: Blob,
+    pub signing_public: Blob,
+    pub sealed_private: Blob,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountKeysResponse {
+    pub username: String,
+    pub exchange_public: Blob,
+    pub signing_public: Blob,
+    pub sealed_private: Blob,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserPublicKeysResponse {
+    pub username: String,
+    pub exchange_public: Blob,
+    pub signing_public: Blob,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedMemberEnvelope {
+    pub username: String,
+    pub role: SharedRole,
+    pub epoch: u64,
+    pub sender_username: String,
+    pub sender_signing_public: Blob,
+    pub ephemeral_public: Blob,
+    pub wrapped_key: Blob,
+    pub signature: Blob,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSharedVaultRequest {
+    pub vault_id: VaultId,
+    pub name_blob: Blob,
+    pub members: Vec<SharedMemberEnvelope>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddSharedMemberRequest {
+    pub member: SharedMemberEnvelope,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotateSharedVaultRequest {
+    pub expected_epoch: u64,
+    pub epoch: u64,
+    pub name_blob: Blob,
+    pub members: Vec<SharedMemberEnvelope>,
+    pub items: Vec<ItemPush>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotateSharedVaultResponse {
+    pub latest_seq: u64,
+    pub epoch: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedMemberSummary {
+    pub username: String,
+    pub role: SharedRole,
+    pub exchange_public: Blob,
+    pub signing_public: Blob,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedVaultSummary {
+    pub vault_id: VaultId,
+    pub epoch: u64,
+    pub role: SharedRole,
+    pub name_blob: Blob,
+    pub latest_seq: u64,
+    pub envelope: SharedMemberEnvelope,
+    pub members: Vec<SharedMemberSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedVaultsResponse {
+    pub vaults: Vec<SharedVaultSummary>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {

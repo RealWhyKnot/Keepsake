@@ -12,7 +12,8 @@ const CODE_CHECK_MS = 1_000;
 type DetailActions = {
   signal: AbortSignal;
   group: string | undefined;
-  edit: () => Promise<void>;
+  vaultId: string | undefined;
+  edit: (() => Promise<void>) | undefined;
   changed: () => Promise<void>;
   tag: (name: string) => Promise<void>;
   fill: (() => Promise<void>) | undefined;
@@ -161,11 +162,15 @@ const when = (timeMs: number): string => new Date(timeMs).toLocaleString(undefin
 const historyOf = (id: string, entry: Entry, actions: DetailActions): HTMLElement[] => {
   if (entry.history.length === 0) return [];
   const versions = entry.history.toReversed().map((past) => {
-    const restore = textButton("Restore", async () => {
-      if (!(await confirmChoice("Restore this version?", "The current version stays in the history.", "Restore"))) return;
-      await ask("saveEntry", { id, data: past.data, group: entry.group });
-      await actions.changed();
-    });
+    const restore =
+      actions.edit === undefined
+        ? undefined
+        : textButton("Restore", async () => {
+            if (!(await confirmChoice("Restore this version?", "The current version stays in the history.", "Restore"))) return;
+            if (actions.vaultId === undefined) await ask("saveEntry", { id, data: past.data, group: entry.group });
+            else await ask("saveSharedEntry", { vaultId: actions.vaultId, id, data: past.data, group: entry.group });
+            await actions.changed();
+          });
     const heading = element("summary", {}, when(past.modifiedAtMs));
     const version = element("details", { name: "version" }, heading);
     let preview: AbortController | undefined;
@@ -175,7 +180,7 @@ const historyOf = (id: string, entry: Entry, actions: DetailActions): HTMLElemen
       if (!version.open || actions.signal.aborted) return;
       preview = new AbortController();
       const signal = AbortSignal.any([actions.signal, preview.signal]);
-      version.append(element("h3", {}, past.data.title || "Untitled"), ...fields(past.data, signal), restore);
+      version.append(element("h3", {}, past.data.title || "Untitled"), ...fields(past.data, signal), ...(restore ? [restore] : []));
     });
     return version;
   });
@@ -192,19 +197,31 @@ const historyOf = (id: string, entry: Entry, actions: DetailActions): HTMLElemen
 };
 
 export const entryDetails = (id: string, entry: Entry, actions: DetailActions): HTMLElement => {
-  const remove = iconButton("trash", "Delete", async () => {
-    if (!(await confirmChoice(`Delete ${entry.data.title || "this entry"}?`, "It's removed from all your devices.", "Delete"))) return;
-    await ask("remove", { id });
-    await actions.changed();
-  });
-  const edit = textButton("Edit", actions.edit, { class: "edit", "aria-keyshortcuts": "F2", title: "Edit (F2)" });
-  edit.prepend(icon("edit"));
+  const remove =
+    actions.edit === undefined
+      ? undefined
+      : iconButton("trash", "Delete", async () => {
+          if (!(await confirmChoice(`Delete ${entry.data.title || "this entry"}?`, "It's removed from all your devices.", "Delete"))) return;
+          if (actions.vaultId === undefined) await ask("remove", { id });
+          else await ask("removeShared", { vaultId: actions.vaultId, id });
+          await actions.changed();
+        });
+  const edit =
+    actions.edit === undefined
+      ? undefined
+      : textButton("Edit", actions.edit, { class: "edit", "aria-keyshortcuts": "F2", title: "Edit (F2)" });
+  edit?.prepend(icon("edit"));
   const { group, fill } = actions;
-  const buttons = element("div", { class: "entry-tools" }, ...(fill ? [textButton("Fill", fill, { class: "primary" })] : []), edit);
+  const buttons = element(
+    "div",
+    { class: "entry-tools" },
+    ...(fill ? [textButton("Fill", fill, { class: "primary" })] : []),
+    ...(edit ? [edit] : [])
+  );
   const location = group ? [element("p", { class: "location", title: group }, icon("folder"), element("span", {}, group))] : [];
   const name = element("div", { class: "entry-name" }, element("h2", {}, entry.data.title || "Untitled"), ...location);
   const heading = element("header", { class: "entry-heading" }, entryMark(entry.data), name, buttons);
-  const changed = element("div", { class: "changed" }, element("span", {}, `Changed ${when(entry.modifiedAtMs)}`), remove);
+  const changed = element("div", { class: "changed" }, element("span", {}, `Changed ${when(entry.modifiedAtMs)}`), ...(remove ? [remove] : []));
   return element(
     "article",
     { class: "entry" },

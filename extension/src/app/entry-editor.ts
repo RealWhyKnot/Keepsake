@@ -8,6 +8,7 @@ import { generator } from "./generator.ts";
 
 type EditorOptions = {
   id: string | null;
+  vaultId: string | undefined;
   entry: Entry | undefined;
   group: string | null;
   tag: string | undefined;
@@ -221,7 +222,15 @@ export const entryEditor = (options: EditorOptions) => {
       const edited = read();
       if (edited.otp !== "") await ask("code", { setup: edited.otp });
       if (!editor.isConnected) return;
-      const { id } = await ask("saveEntry", { id: options.id, data: edited, group: group.value === "" ? null : group.value });
+      const { id } =
+        options.vaultId === undefined
+          ? await ask("saveEntry", { id: options.id, data: edited, group: group.value === "" ? null : group.value })
+          : await ask("saveSharedEntry", {
+              vaultId: options.vaultId,
+              id: options.id,
+              data: edited,
+              group: group.value === "" ? null : group.value,
+            });
       addedAttachmentIds.clear();
       for (const removedId of removedAttachmentIds) {
         ask("deleteAttachment", { id: removedId }).catch(report);

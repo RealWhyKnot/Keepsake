@@ -45,6 +45,24 @@ impl OpenVault {
         Ok(Self(vault))
     }
 
+    #[wasm_bindgen(js_name = loadShared)]
+    pub fn load_shared(
+        vault_id: &str,
+        epoch: u64,
+        key: &[u8],
+        cursor: u64,
+        items: &str,
+    ) -> Result<Self, JsError> {
+        let vault = Vault::load(
+            vault_id.parse()?,
+            epoch,
+            vault_key(key)?,
+            cursor,
+            read(items)?,
+        )?;
+        Ok(Self(vault))
+    }
+
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn cursor(&self) -> u64 {

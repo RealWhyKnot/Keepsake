@@ -8,6 +8,7 @@ mod kdbx;
 mod matching;
 mod seal;
 mod secrets;
+mod sharing;
 mod totp;
 mod vault;
 
@@ -31,6 +32,10 @@ pub use matching::{is_public_suffix, is_same_site};
 pub use secrets::{
     LONGEST_PASSWORD, SHORTEST_PASSWORD, SecretKey, check_master_password, check_new_passwords,
     check_server_password,
+};
+pub use sharing::{
+    SharingIdentity, new_shared_vault_key, open_shared_vault_name, rotate_shared_contents,
+    seal_shared_vault_name, sharing_fingerprint,
 };
 pub use totp::{OneTimeCode, one_time_code};
 pub use vault::{

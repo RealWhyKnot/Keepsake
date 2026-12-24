@@ -69,6 +69,14 @@ impl VaultKey {
         self.derive_subkey(vault_id, b"keepsake/v1/subkey/local-state")
     }
 
+    pub(crate) fn sharing_identity_key(&self, vault_id: VaultId) -> Zeroizing<[u8; KEY_BYTES]> {
+        self.derive_subkey(vault_id, b"keepsake/v1/subkey/sharing-identity")
+    }
+
+    pub(crate) fn shared_name_key(&self, vault_id: VaultId) -> Zeroizing<[u8; KEY_BYTES]> {
+        self.derive_subkey(vault_id, b"keepsake/v1/subkey/shared-name")
+    }
+
     fn derive_subkey(&self, vault_id: VaultId, label: &[u8]) -> Zeroizing<[u8; KEY_BYTES]> {
         let mut subkey = Zeroizing::new([0_u8; KEY_BYTES]);
         Hkdf::<Sha256>::new(Some(vault_id.as_bytes()), self.0.as_slice())

@@ -18,6 +18,8 @@ pub(crate) enum ApiError {
     ClockSkew,
     #[error("That invite code isn't valid or has expired.")]
     BadInvite,
+    #[error("You don't have permission to change this vault.")]
+    Forbidden,
     #[error("That username is taken.")]
     UsernameTaken,
     #[error("There's nothing here.")]
@@ -61,6 +63,7 @@ impl ApiError {
             Self::SignInRefused => (StatusCode::UNAUTHORIZED, "sign-in-refused"),
             Self::ClockSkew => (StatusCode::UNAUTHORIZED, "clock-skew"),
             Self::BadInvite => (StatusCode::FORBIDDEN, "bad-invite"),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             Self::UsernameTaken => (StatusCode::CONFLICT, "username-taken"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not-found"),
             Self::Outdated => (StatusCode::CONFLICT, "outdated"),

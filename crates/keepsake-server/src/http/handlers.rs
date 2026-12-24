@@ -5,19 +5,21 @@ use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
 use keepsake_protocol::wire::{
-    AttachmentChunksResponse, ChangesPage, DevicesPage, LoginFinishRequest, LoginFinishResponse,
+    AccountKeysRequest, AccountKeysResponse, AddSharedMemberRequest, AttachmentChunksResponse,
+    ChangesPage, CreateSharedVaultRequest, DevicesPage, LoginFinishRequest, LoginFinishResponse,
     LoginStartRequest, LoginStartResponse, PasswordChangeFinishRequest, PasswordChangeStartRequest,
     PasswordChangeStartResponse, PushRequest, PushResponse, RegisterFinishRequest,
-    RegisterStartRequest, RegisterStartResponse, RotateVaultRequest, RotateVaultResponse,
-    UploadAttachmentChunksRequest, VaultHeader,
+    RegisterStartRequest, RegisterStartResponse, RotateSharedVaultRequest,
+    RotateSharedVaultResponse, RotateVaultRequest, RotateVaultResponse, SharedVaultsResponse,
+    UploadAttachmentChunksRequest, UserPublicKeysResponse, VaultHeader,
 };
-use keepsake_protocol::{AttachmentId, SessionId};
+use keepsake_protocol::{AttachmentId, SessionId, VaultId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::error::ApiError;
 use crate::limits::{LimitKey, network_of};
-use crate::{App, accounts, attachments, vaults};
+use crate::{App, accounts, attachments, sharing, vaults};
 
 type AppState = State<Arc<App>>;
 
@@ -204,6 +206,126 @@ pub(super) async fn delete_attachment(
 ) -> Result<StatusCode, ApiError> {
     attachments::delete_attachment(&app, user.id, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn get_account_keys(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+) -> Result<Json<AccountKeysResponse>, ApiError> {
+    app.db
+        .call(move |connection| sharing::read_account_keys(connection, user.id))
+        .await
+        .map(Json)
+}
+
+pub(super) async fn put_account_keys(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Json(request): Json<AccountKeysRequest>,
+) -> Result<StatusCode, ApiError> {
+    let now_ms = app.clock.now_ms();
+    app.db
+        .call(move |connection| sharing::write_account_keys(connection, user.id, &request, now_ms))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn get_user_keys(
+    State(app): AppState,
+    Extension(_user): Extension<accounts::SignedInUser>,
+    Path(username): Path<String>,
+) -> Result<Json<UserPublicKeysResponse>, ApiError> {
+    app.db
+        .call(move |connection| sharing::read_user_public_keys(connection, &username))
+        .await
+        .map(Json)
+}
+
+pub(super) async fn list_shared_vaults(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+) -> Result<Json<SharedVaultsResponse>, ApiError> {
+    app.db
+        .call(move |connection| sharing::list_shared_vaults(connection, user.id))
+        .await
+        .map(Json)
+}
+
+pub(super) async fn create_shared_vault(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Json(request): Json<CreateSharedVaultRequest>,
+) -> Result<StatusCode, ApiError> {
+    let now_ms = app.clock.now_ms();
+    app.db
+        .call(move |connection| sharing::create_shared_vault(connection, user.id, &request, now_ms))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn delete_shared_vault(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<VaultId>,
+) -> Result<StatusCode, ApiError> {
+    app.db
+        .call(move |connection| sharing::leave_or_delete_shared_vault(connection, user.id, id))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn get_shared_changes(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<VaultId>,
+    Query(query): Query<ChangesQuery>,
+) -> Result<Json<ChangesPage>, ApiError> {
+    app.db
+        .call(move |connection| sharing::read_shared_changes(connection, user.id, id, query.cursor))
+        .await
+        .map(Json)
+}
+
+pub(super) async fn put_shared_items(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<VaultId>,
+    Json(request): Json<PushRequest>,
+) -> Result<Json<PushResponse>, ApiError> {
+    app.db
+        .call(move |connection| sharing::push_shared_items(connection, user.id, id, &request.items))
+        .await
+        .map(Json)
+}
+
+pub(super) async fn add_shared_member(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<VaultId>,
+    Json(request): Json<AddSharedMemberRequest>,
+) -> Result<StatusCode, ApiError> {
+    let now_ms = app.clock.now_ms();
+    app.db
+        .call(move |connection| {
+            sharing::add_shared_member(connection, user.id, id, &request, now_ms)
+        })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn rotate_shared_vault(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Path(id): Path<VaultId>,
+    Json(request): Json<RotateSharedVaultRequest>,
+) -> Result<Json<RotateSharedVaultResponse>, ApiError> {
+    let now_ms = app.clock.now_ms();
+    app.db
+        .call(move |connection| {
+            sharing::rotate_shared_vault(connection, user.id, id, &request, now_ms)
+        })
+        .await
+        .map(Json)
 }
 
 pub(super) async fn delete_device(

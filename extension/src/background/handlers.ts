@@ -27,6 +27,16 @@ import { ServerError } from "../shared/server.ts";
 import { check, decode, isCount, isText, listOf, shape } from "../shared/shape.ts";
 import { loadWasm } from "../shared/wasm.ts";
 import { findSession, isCurrentSession, keepUnlocked, lock, postponeLock, reloadSession, requireSession } from "./session.ts";
+import {
+  addSharedMember,
+  createSharedVault,
+  ensureSharingKey,
+  leaveSharedVault,
+  lookupUserKeys,
+  removeSharedMember,
+  syncSharedVaults,
+  syncSingleSharedVault,
+} from "./shared.ts";
 import * as storage from "./storage.ts";
 import { callSigned, syncNow, syncSoon, waitForSyncIdle } from "./sync.ts";
 
@@ -305,6 +315,63 @@ const handlers: Pick<Handlers, VaultRequest> = {
   deleteAttachment: async ({ id }) => {
     if (!HEX_ID.test(id)) throw new Error("Invalid attachment identifier.");
     await callSigned(await requireSession(), { method: "DELETE", path: `/api/v1/vault/attachments/${id}` });
+  },
+  sharedVaults: async () => {
+    const session = await requireSession();
+    if (session.shared.identity === undefined) {
+      await syncSharedVaults(session).catch((error: unknown) => {
+        console.warn("initial shared vault sync failed", error);
+      });
+    }
+    return session.shared.summaries();
+  },
+  sharedList: async ({ vaultId }) => {
+    const target = (await requireSession()).shared.require(vaultId);
+    return {
+      entries: decode(listOf(isEntrySummary), target.vault.entries(), "the shared entries"),
+      groups: decode(listOf(isGroupSummary), target.vault.groups(), "the shared groups"),
+    };
+  },
+  sharedEntry: async ({ vaultId, id }) => {
+    const target = (await requireSession()).shared.require(vaultId);
+    return decode(isEntry, target.vault.entry(id), "the shared entry");
+  },
+  sharedEntryField: async ({ vaultId, id, field }) => {
+    const { data } = await handlers.sharedEntry({ vaultId, id });
+    return field === "code" ? codeFor(data.otp).code : data[field];
+  },
+  saveSharedEntry: async ({ vaultId, id, data, group }) => {
+    const session = await requireSession();
+    const target = session.shared.require(vaultId);
+    if (target.role === "viewer") throw new Error("You have read-only access to this shared vault.");
+    const item = decode(isCachedItem, target.vault.saveEntry(JSON.stringify({ id, data, group }), now()), "the saved shared item");
+    await syncSingleSharedVault(session, vaultId);
+    return { id: item.id };
+  },
+  saveSharedGroup: async ({ vaultId, id, name, parent }) => {
+    const session = await requireSession();
+    const target = session.shared.require(vaultId);
+    if (target.role === "viewer") throw new Error("You have read-only access to this shared vault.");
+    const item = decode(isCachedItem, target.vault.saveGroup(JSON.stringify({ id, name, parent }), now()), "the saved shared group");
+    await syncSingleSharedVault(session, vaultId);
+    return { id: item.id };
+  },
+  removeShared: async ({ vaultId, id }) => {
+    const session = await requireSession();
+    const target = session.shared.require(vaultId);
+    if (target.role === "viewer") throw new Error("You have read-only access to this shared vault.");
+    target.vault.delete(id, now());
+    await syncSingleSharedVault(session, vaultId);
+  },
+  createSharedVault: async ({ name }) => createSharedVault(await requireSession(), name),
+  lookupUser: async ({ username }) => lookupUserKeys(await requireSession(), username),
+  addSharedMember: async ({ vaultId, username, role }) => addSharedMember(await requireSession(), vaultId, username, role),
+  removeSharedMember: async ({ vaultId, username }) => removeSharedMember(await requireSession(), vaultId, username),
+  leaveSharedVault: async ({ vaultId }) => leaveSharedVault(await requireSession(), vaultId),
+  ownFingerprint: async () => {
+    const session = await requireSession();
+    const identity = await ensureSharingKey(session);
+    return identity.fingerprint(session.account.username);
   },
   importItems: async ({ items }) => {
     const changed = (await requireSession()).vault.import(items);
