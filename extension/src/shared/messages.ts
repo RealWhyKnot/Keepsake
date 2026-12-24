@@ -10,6 +10,8 @@ import {
   isSharedVaultInfo,
   isUserKeyInfo,
   isVaultState,
+  isWebDavCredentials,
+  isWebDavStatus,
 } from "./models.ts";
 import { type Guard, type Guarded, isCount, isFlag, isNothing, isText, listOf, maybe, oneOf, shape } from "./shape.ts";
 
@@ -79,6 +81,11 @@ const requestGuards = {
   removeSharedMember: shape({ vaultId: isText, username: isText }),
   leaveSharedVault: shape({ vaultId: isText }),
   ownFingerprint: isNothing,
+  webdavStatus: isNothing,
+  enableWebdav: isNothing,
+  disableWebdav: isNothing,
+  publishKeePass: shape({ dataBase64Url: isText }),
+  fetchKeePass: isNothing,
   importItems: shape({ items: isText }),
   autoLock: shape({ minutes: isCount }),
   signOut: isNothing,
@@ -139,6 +146,11 @@ const answerGuards = {
   removeSharedMember: isNothing,
   leaveSharedVault: isNothing,
   ownFingerprint: isText,
+  webdavStatus: isWebDavStatus,
+  enableWebdav: isWebDavCredentials,
+  disableWebdav: isNothing,
+  publishKeePass: shape({ etag: isText, byteLen: isCount, updatedAtMs: isCount }),
+  fetchKeePass: shape({ etag: isText, byteLen: isCount, updatedAtMs: isCount, data: isText }),
   importItems: isNothing,
   autoLock: isNothing,
   signOut: isNothing,

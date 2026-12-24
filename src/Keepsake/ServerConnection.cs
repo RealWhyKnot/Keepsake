@@ -122,12 +122,15 @@ internal sealed class ServerConnection : IDisposable
     private static HttpMethod MethodFor(string method, string path) => (method, path) switch
     {
         ("POST", "/api/v1/login/start" or "/api/v1/login/finish" or "/api/v1/register/start" or "/api/v1/register/finish" or
-            "/api/v1/account/password/start" or "/api/v1/account/password/finish" or "/api/v1/vault/rotate" or "/api/v1/shared-vaults") => HttpMethod.Post,
+            "/api/v1/account/password/start" or "/api/v1/account/password/finish" or "/api/v1/account/webdav" or
+            "/api/v1/vault/rotate" or "/api/v1/shared-vaults") => HttpMethod.Post,
         ("POST", _) when IsSharedVaultSuffix(path, "/members") || IsSharedVaultSuffix(path, "/rotate") => HttpMethod.Post,
-        ("GET", "/api/v1/devices" or "/api/v1/vault" or "/api/v1/account/keys" or "/api/v1/shared-vaults") => HttpMethod.Get,
+        ("GET", "/api/v1/devices" or "/api/v1/vault" or "/api/v1/account/keys" or "/api/v1/account/webdav" or
+            "/api/v1/vault/kdbx" or "/api/v1/shared-vaults") => HttpMethod.Get,
         ("GET", _) when IsPage(path) || IsAttachmentChunksGet(path) || IsUserKeysGet(path) || IsSharedChangesGet(path) => HttpMethod.Get,
-        ("PUT", "/api/v1/vault" or "/api/v1/vault/items" or "/api/v1/account/keys") => HttpMethod.Put,
+        ("PUT", "/api/v1/vault" or "/api/v1/vault/items" or "/api/v1/account/keys" or "/api/v1/vault/kdbx") => HttpMethod.Put,
         ("PUT", _) when IsAttachmentChunksPut(path) || IsSharedVaultSuffix(path, "/items") => HttpMethod.Put,
+        ("DELETE", "/api/v1/account/webdav") => HttpMethod.Delete,
         ("DELETE", _) when IsDevice(path) || IsAttachmentDelete(path) || IsSharedVaultExact(path) => HttpMethod.Delete,
         _ => throw new InvalidDataException("Unknown server request."),
     };

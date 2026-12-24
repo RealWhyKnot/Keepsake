@@ -6,11 +6,12 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::from_fn_with_state;
-use axum::routing::{delete, get, post};
+use axum::routing::{any, delete, get, post};
 use keepsake_protocol::wire::LARGEST_REQUEST_BYTES;
 
 use crate::App;
 use crate::error::ApiError;
+use crate::webdav::LARGEST_KDBX_BYTES;
 
 const LARGEST_SIGN_IN_BYTES: usize = 8_192;
 
@@ -44,6 +45,16 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(
             "/api/v1/account/keys",
             get(handlers::get_account_keys).put(handlers::put_account_keys),
+        )
+        .route(
+            "/api/v1/account/webdav",
+            get(handlers::get_webdav_status)
+                .post(handlers::enable_webdav)
+                .delete(handlers::disable_webdav),
+        )
+        .route(
+            "/api/v1/vault/kdbx",
+            get(handlers::get_keepass_file).put(handlers::put_keepass_file),
         )
         .route(
             "/api/v1/users/{username}/keys",
@@ -83,8 +94,14 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/api/v1/login/start", post(handlers::login_start))
         .route("/api/v1/login/finish", post(handlers::login_finish))
         .layer(DefaultBodyLimit::max(LARGEST_SIGN_IN_BYTES));
+    let webdav = Router::new()
+        .route("/webdav", any(handlers::webdav_endpoint))
+        .route("/webdav/", any(handlers::webdav_endpoint))
+        .route("/webdav/{*rest}", any(handlers::webdav_endpoint))
+        .layer(DefaultBodyLimit::max(LARGEST_KDBX_BYTES));
     signed
         .merge(public)
+        .merge(webdav)
         .fallback(async || ApiError::NotFound)
         .layer(from_fn_with_state(
             Arc::clone(&app),

@@ -71,11 +71,11 @@ final class Bridge implements AutoCloseable {
             JSONObject call = new JSONObject(message);
             id = text(call, "id", 36);
             String action = text(call, "action", 32);
-            if (!action.equals("save") && message.length() > 12 * 1024 * 1024) {
+            if (!action.equals("save") && !action.equals("writeKeePassCache") && message.length() > 12 * 1024 * 1024) {
                 throw new IllegalArgumentException("Device request too large");
             }
             switch (action) {
-                case "request", "protect", "unprotect", "forget" -> {
+                case "request", "protect", "unprotect", "forget", "writeKeePassCache", "readKeePassCache" -> {
                     run(id, action, call);
                     return;
                 }
@@ -130,6 +130,11 @@ final class Bridge implements AutoCloseable {
                         AccountProtection.forget();
                         yield null;
                     }
+                    case "writeKeePassCache" -> {
+                        KeePassProvider.writeCache(owner, text(call, "data", 70 * 1024 * 1024));
+                        yield null;
+                    }
+                    case "readKeePassCache" -> KeePassProvider.readCache(owner);
                     default -> throw new IllegalArgumentException("Unknown operation");
                 };
                 complete(id, request, timeout, result, null);

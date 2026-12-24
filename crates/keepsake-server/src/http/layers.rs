@@ -16,6 +16,7 @@ use crate::App;
 use crate::accounts::find_signer;
 use crate::error::{ApiError, Failure};
 use crate::limits::LimitKey;
+use crate::webdav::WebDavRaw;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
@@ -133,6 +134,9 @@ pub(super) async fn finish_response(
 }
 
 fn problem_for(response: &mut Response, request_id: &str) -> Option<Response> {
+    if response.extensions().get::<WebDavRaw>().is_some() {
+        return None;
+    }
     let status = response.status();
     let failure = response.extensions_mut().remove::<Failure>().or_else(|| {
         (status.is_client_error() || status.is_server_error()).then(|| rejected(status))

@@ -9,6 +9,7 @@ mod http;
 mod limits;
 mod sharing;
 mod vaults;
+mod webdav;
 
 use std::sync::Arc;
 
@@ -21,6 +22,7 @@ use crate::attachments::AttachmentLock;
 pub use crate::clock::Clock;
 pub use crate::config::Config;
 use crate::limits::Limits;
+use crate::webdav::KeePassLock;
 
 const MAX_IN_FLIGHT_REQUESTS: usize = 128;
 
@@ -33,6 +35,7 @@ pub(crate) struct App {
     pending_password_changes: PendingPasswordChanges,
     nonces: Nonces,
     attachment_lock: AttachmentLock,
+    keepass_lock: KeePassLock,
     limits: Limits,
     in_flight: Arc<Semaphore>,
 }
@@ -57,6 +60,7 @@ impl Server {
             pending_password_changes: PendingPasswordChanges::default(),
             nonces: Nonces::default(),
             attachment_lock: AttachmentLock::default(),
+            keepass_lock: KeePassLock::default(),
             limits: Limits::default(),
             in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT_REQUESTS)),
         })))

@@ -39,20 +39,23 @@ final class ServerRequest {
         return switch (method) {
             case "POST" -> path.matches("/api/v1/(login|register)/(start|finish)")
                 || path.matches("/api/v1/account/password/(start|finish)")
+                || path.equals("/api/v1/account/webdav")
                 || path.equals("/api/v1/vault/rotate")
                 || path.equals("/api/v1/shared-vaults")
                 || path.matches("/api/v1/shared-vaults/[0-9a-f]{32}/(members|rotate)");
             case "GET" -> path.equals("/api/v1/devices") || path.equals("/api/v1/vault")
-                || path.equals("/api/v1/account/keys") || path.equals("/api/v1/shared-vaults")
+                || path.equals("/api/v1/account/keys") || path.equals("/api/v1/account/webdav")
+                || path.equals("/api/v1/vault/kdbx") || path.equals("/api/v1/shared-vaults")
                 || path.matches("/api/v1/users/[a-z0-9._@-]{1,64}/keys")
                 || path.matches("/api/v1/vault/items[?]cursor=[0-9]{1,20}")
                 || path.matches("/api/v1/shared-vaults/[0-9a-f]{32}/items[?]cursor=[0-9]{1,20}")
                 || path.matches("/api/v1/vault/attachments/[0-9a-f]{32}/chunks([?]start=[0-9]{1,10}&count=[0-9]{1,3})?");
             case "PUT" -> path.equals("/api/v1/vault/items") || path.equals("/api/v1/vault")
-                || path.equals("/api/v1/account/keys")
+                || path.equals("/api/v1/account/keys") || path.equals("/api/v1/vault/kdbx")
                 || path.matches("/api/v1/shared-vaults/[0-9a-f]{32}/items")
                 || path.matches("/api/v1/vault/attachments/[0-9a-f]{32}/chunks");
             case "DELETE" -> path.matches("/api/v1/devices/[0-9a-f]{32}")
+                || path.equals("/api/v1/account/webdav")
                 || path.matches("/api/v1/vault/attachments/[0-9a-f]{32}")
                 || path.matches("/api/v1/shared-vaults/[0-9a-f]{32}");
             default -> false;

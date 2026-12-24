@@ -2,11 +2,12 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use super::DbError;
 
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 5] = [
     include_str!("0001_first.sql"),
     include_str!("0002_seen_nonces.sql"),
     include_str!("0003_attachments.sql"),
     include_str!("0004_shared_vaults.sql"),
+    include_str!("0005_webdav.sql"),
 ];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), DbError> {

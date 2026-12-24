@@ -70,6 +70,7 @@ if (
 }
 const local = versionedManifest
   .replace('package="dev.whyknot.keepsake"', 'package="dev.whyknot.keepsake.local"')
+  .replace('android:authorities="dev.whyknot.keepsake.documents"', 'android:authorities="dev.whyknot.keepsake.local.documents"')
   .replace('android:label="Keepsake"', 'android:label="Keepsake Local" android:debuggable="true"')
   .replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"');
 writeFileSync(path.join(work, "AndroidManifest.xml"), isDebug ? local : versionedManifest);

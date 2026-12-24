@@ -51,3 +51,6 @@ export const saveFile = (name: string, file: Blob): void | Promise<void> => {
 };
 
 export const keyWorker = (): Worker => new Worker("keys.js", { type: "module" });
+
+export const writeLocalKeePass: ((dataBase64: string) => Promise<void>) | undefined = undefined;
+export const readLocalKeePass: (() => Promise<string | null>) | undefined = undefined;

@@ -1,5 +1,6 @@
-import { device, saveFile } from "#platform/page";
+import { device, readLocalKeePass, saveFile, writeLocalKeePass } from "#platform/page";
 import { runKeyJob } from "../keys/client.ts";
+import { base64ToBytes, base64UrlToBytes, bytesToBase64, bytesToBase64Url } from "../shared/bytes.ts";
 import type { Device, VaultState } from "../shared/models.ts";
 import { ask, copy } from "./api.ts";
 import { saveRecovery } from "./recovery.ts";
@@ -239,6 +240,103 @@ const exportFile = (): HTMLElement => {
   return fold("Export to KeePass", false, form("Export", [secretField("Password for the file", password)], save));
 };
 
+const keepassApps = (state: VaultState, changed: () => Promise<void>): HTMLElement => {
+  const statusBox = element("div", {});
+  const passwordBox = element("div", {});
+  const publishPassword = newPassword();
+  const pullPassword = element("input", { type: "password", required: true, autocomplete: "off" });
+  const pullOutcome = element("p", { role: "status" });
+
+  const renderStatus = async (): Promise<void> => {
+    try {
+      const info = await ask("webdavStatus");
+      if (!statusBox.isConnected) return;
+      const webdavUrl = `${state.server}${info.path}`;
+      const detail = info.enabled
+        ? `WebDAV is on at ${webdavUrl} (username: ${info.username}).`
+        : "Enable a separate WebDAV password for Strongbox, KeePassium, or KeePassDX.";
+      const toggle = info.enabled
+        ? textButton(
+            "Turn off WebDAV",
+            async () => {
+              await ask("disableWebdav");
+              passwordBox.replaceChildren();
+              tell("KeePass WebDAV access turned off");
+              await renderStatus();
+            },
+            { class: "danger" }
+          )
+        : textButton("Generate WebDAV password", async () => {
+            const creds = await ask("enableWebdav");
+            const fullUrl = `${state.server}${creds.path}`;
+            passwordBox.replaceChildren(
+              element("p", { class: "muted" }, `URL: ${fullUrl} \u00b7 Username: ${creds.username}`),
+              element("output", { class: "secret-key" }, creds.password),
+              element(
+                "div",
+                { class: "actions" },
+                textButton("Copy URL", () => copy(fullUrl, "WebDAV URL")),
+                textButton("Copy password", () => copy(creds.password, "WebDAV password"))
+              )
+            );
+            tell("WebDAV password created");
+            await renderStatus();
+          });
+      statusBox.replaceChildren(
+        element("p", { class: "muted" }, detail),
+        element("div", { class: "actions" }, toggle, ...(info.enabled ? [textButton("Copy URL", () => copy(webdavUrl, "WebDAV URL"))] : []))
+      );
+    } catch (error) {
+      statusBox.replaceChildren(element("p", { class: "problem" }, messageOf(error)));
+    }
+  };
+
+  const publish = async (): Promise<void> => {
+    const contents = await ask("contents");
+    const file = await runKeyJob("writeKeePass", { contents, password: publishPassword.value });
+    await ask("publishKeePass", { dataBase64Url: bytesToBase64Url(file) });
+    if (writeLocalKeePass !== undefined) await writeLocalKeePass(bytesToBase64(file));
+    clearSecret(publishPassword);
+    tell(writeLocalKeePass === undefined ? "Published encrypted KeePass copy" : "Published to server and Android KeePassDX");
+    await renderStatus();
+  };
+
+  const pull = async (): Promise<void> => {
+    let bytes: Uint8Array<ArrayBuffer>;
+    if (readLocalKeePass !== undefined) {
+      const local = await readLocalKeePass();
+      if (local !== null) {
+        bytes = base64ToBytes(local);
+      } else {
+        const fetched = await ask("fetchKeePass");
+        bytes = base64UrlToBytes(fetched.data);
+      }
+    } else {
+      const fetched = await ask("fetchKeePass");
+      bytes = base64UrlToBytes(fetched.data);
+    }
+    const { items, report: imported } = await runKeyJob("readKeePass", { file: bytes, password: pullPassword.value });
+    await ask("importItems", { items });
+    clearSecret(pullPassword);
+    pullOutcome.textContent = `Imported ${count(imported.entries, "entry", "entries")} from KeePass apps.`;
+    await changed();
+  };
+
+  const details = fold(
+    "Strongbox, KeePassium & KeePassDX",
+    false,
+    statusBox,
+    passwordBox,
+    form("Publish encrypted KeePass copy", [secretField("Password for the KeePass file", publishPassword)], publish),
+    form("Pull changes from KeePass apps", [secretField("KeePass file password", pullPassword)], pull),
+    pullOutcome
+  );
+  details.addEventListener("toggle", () => {
+    if (details.open) renderStatus().catch(report);
+  });
+  return details;
+};
+
 const secretKey = (state: VaultState): HTMLElement => {
   const slot = element("div", {});
   const show = textButton(
@@ -286,7 +384,7 @@ export const openSettings = (state: VaultState, part: SettingsPart, changed: () 
     },
     { class: "danger" }
   );
-  const files = section("KeePass files", importFile(part === "import", changed), exportFile());
+  const files = section("KeePass files", importFile(part === "import", changed), exportFile(), keepassApps(state, changed));
   if (part === "import") {
     showDialog("Import from KeePass", files);
     return;

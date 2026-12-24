@@ -90,6 +90,23 @@ export const isUserKeyInfo = shape({
 });
 export type UserKeyInfo = Guarded<typeof isUserKeyInfo>;
 
+export const isWebDavStatus = shape({
+  enabled: isFlag,
+  username: isText,
+  path: isText,
+  etag: maybe(isText),
+  byteLen: maybe(isCount),
+  updatedAtMs: maybe(isCount),
+});
+export type WebDavStatus = Guarded<typeof isWebDavStatus>;
+
+export const isWebDavCredentials = shape({
+  username: isText,
+  password: isText,
+  path: isText,
+});
+export type WebDavCredentials = Guarded<typeof isWebDavCredentials>;
+
 export const isImportReport = shape({ entries: isCount, groups: isCount, skippedAttachments: isCount, skippedInRecycleBin: isCount });
 export type ImportReport = Guarded<typeof isImportReport>;
 

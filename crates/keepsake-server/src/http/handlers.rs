@@ -1,17 +1,21 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::response::Response;
 use axum::{Extension, Json};
 use keepsake_protocol::wire::{
     AccountKeysRequest, AccountKeysResponse, AddSharedMemberRequest, AttachmentChunksResponse,
-    ChangesPage, CreateSharedVaultRequest, DevicesPage, LoginFinishRequest, LoginFinishResponse,
-    LoginStartRequest, LoginStartResponse, PasswordChangeFinishRequest, PasswordChangeStartRequest,
-    PasswordChangeStartResponse, PushRequest, PushResponse, RegisterFinishRequest,
-    RegisterStartRequest, RegisterStartResponse, RotateSharedVaultRequest,
+    ChangesPage, CreateSharedVaultRequest, DevicesPage, KeePassFileInfoResponse,
+    KeePassFileResponse, LoginFinishRequest, LoginFinishResponse, LoginStartRequest,
+    LoginStartResponse, PasswordChangeFinishRequest, PasswordChangeStartRequest,
+    PasswordChangeStartResponse, PushRequest, PushResponse, PutKeePassFileRequest,
+    RegisterFinishRequest, RegisterStartRequest, RegisterStartResponse, RotateSharedVaultRequest,
     RotateSharedVaultResponse, RotateVaultRequest, RotateVaultResponse, SharedVaultsResponse,
-    UploadAttachmentChunksRequest, UserPublicKeysResponse, VaultHeader,
+    UploadAttachmentChunksRequest, UserPublicKeysResponse, VaultHeader, WebDavEnableResponse,
+    WebDavStatusResponse,
 };
 use keepsake_protocol::{AttachmentId, SessionId, VaultId};
 use serde::Deserialize;
@@ -19,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::error::ApiError;
 use crate::limits::{LimitKey, network_of};
-use crate::{App, accounts, attachments, sharing, vaults};
+use crate::{App, accounts, attachments, sharing, vaults, webdav};
 
 type AppState = State<Arc<App>>;
 
@@ -326,6 +330,60 @@ pub(super) async fn rotate_shared_vault(
         })
         .await
         .map(Json)
+}
+
+pub(super) async fn get_webdav_status(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+) -> Result<Json<WebDavStatusResponse>, ApiError> {
+    app.db
+        .call(move |connection| webdav::status(connection, user.id))
+        .await
+        .map(Json)
+}
+
+pub(super) async fn enable_webdav(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+) -> Result<Json<WebDavEnableResponse>, ApiError> {
+    webdav::enable(&app, user.id).await.map(Json)
+}
+
+pub(super) async fn disable_webdav(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+) -> Result<StatusCode, ApiError> {
+    app.db
+        .call(move |connection| webdav::disable(connection, user.id))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn put_keepass_file(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+    Json(request): Json<PutKeePassFileRequest>,
+) -> Result<Json<KeePassFileInfoResponse>, ApiError> {
+    webdav::put_file(&app, user.id, request).await.map(Json)
+}
+
+pub(super) async fn get_keepass_file(
+    State(app): AppState,
+    Extension(user): Extension<accounts::SignedInUser>,
+) -> Result<Json<KeePassFileResponse>, ApiError> {
+    webdav::get_file(&app, user.id).await.map(Json)
+}
+
+pub(super) async fn webdav_endpoint(
+    State(app): AppState,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let network = client_network(&app, &headers, peer);
+    webdav::handle_webdav(&app, network, &method, uri.path(), &headers, body).await
 }
 
 pub(super) async fn delete_device(

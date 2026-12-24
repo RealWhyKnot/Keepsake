@@ -20,6 +20,8 @@ import {
   isEntrySummary,
   isGroupSummary,
   isOneTimeCode,
+  isWebDavCredentials,
+  isWebDavStatus,
   type OneTimeCode,
   type VaultState,
 } from "../shared/models.ts";
@@ -52,6 +54,8 @@ const isAttachmentChunksAnswer = shape({
   byteLen: isCount,
   chunks: listOf(isAttachmentChunk),
 });
+const isKeePassPublishAnswer = shape({ etag: isText, byteLen: isCount, updatedAtMs: isCount });
+const isKeePassFetchAnswer = shape({ etag: isText, byteLen: isCount, updatedAtMs: isCount, data: isText });
 const ATTACHMENT_CHUNK_SIZE = 65_536;
 const HEX_ID = /^[0-9a-f]{32}$/;
 
@@ -372,6 +376,29 @@ const handlers: Pick<Handlers, VaultRequest> = {
     const session = await requireSession();
     const identity = await ensureSharingKey(session);
     return identity.fingerprint(session.account.username);
+  },
+  webdavStatus: async () => {
+    const reply = await callSigned(await requireSession(), { method: "GET", path: "/api/v1/account/webdav" });
+    return decode(isWebDavStatus, reply, "the KeePass access status");
+  },
+  enableWebdav: async () => {
+    const reply = await callSigned(await requireSession(), { method: "POST", path: "/api/v1/account/webdav", body: "{}" });
+    return decode(isWebDavCredentials, reply, "the KeePass app password");
+  },
+  disableWebdav: async () => {
+    await callSigned(await requireSession(), { method: "DELETE", path: "/api/v1/account/webdav" });
+  },
+  publishKeePass: async ({ dataBase64Url }) => {
+    const reply = await callSigned(await requireSession(), {
+      method: "PUT",
+      path: "/api/v1/vault/kdbx",
+      body: JSON.stringify({ data: dataBase64Url }),
+    });
+    return decode(isKeePassPublishAnswer, reply, "the published KeePass file");
+  },
+  fetchKeePass: async () => {
+    const reply = await callSigned(await requireSession(), { method: "GET", path: "/api/v1/vault/kdbx" });
+    return decode(isKeePassFetchAnswer, reply, "the KeePass file");
   },
   importItems: async ({ items }) => {
     const changed = (await requireSession()).vault.import(items);

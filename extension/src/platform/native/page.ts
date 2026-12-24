@@ -1,5 +1,5 @@
 import type { RequestName } from "../../shared/messages.ts";
-import { oneOf, shape } from "../../shared/shape.ts";
+import { check, isText, maybe, oneOf, shape } from "../../shared/shape.ts";
 import { send } from "./channel.ts";
 import { attach, callHost } from "./host.ts";
 
@@ -70,3 +70,18 @@ export const saveFile = async (name: string, file: Blob): Promise<void> => {
   });
   await callHost({ action: "save", name, data }, AbortSignal.timeout(300_000));
 };
+
+export const writeLocalKeePass: ((dataBase64: string) => Promise<void>) | undefined =
+  device === "phone"
+    ? async (dataBase64: string): Promise<void> => {
+        await callHost({ action: "writeKeePassCache", data: dataBase64 }, AbortSignal.timeout(60_000));
+      }
+    : undefined;
+
+export const readLocalKeePass: (() => Promise<string | null>) | undefined =
+  device === "phone"
+    ? async (): Promise<string | null> => {
+        const result = await callHost({ action: "readKeePassCache" }, AbortSignal.timeout(60_000));
+        return check(maybe(isText), result ?? null, "the local KeePass file");
+      }
+    : undefined;

@@ -16,6 +16,15 @@ export const base64ToBytes = (text: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
+export const bytesToBase64Url = (bytes: Uint8Array): string =>
+  bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+
+export const base64UrlToBytes = (text: string): Uint8Array<ArrayBuffer> => {
+  const normalized = text.replaceAll("-", "+").replaceAll("_", "/");
+  const padding = normalized.length % 4 === 0 ? "" : "=".repeat(4 - (normalized.length % 4));
+  return base64ToBytes(normalized + padding);
+};
+
 export const formatBytes = (size: number): string => {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
