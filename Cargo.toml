@@ -20,7 +20,7 @@ data-encoding = "2.9.0"
 ed25519-dalek = { version = "2.2.0", default-features = false, features = ["alloc", "zeroize"] }
 getrandom = "0.4.4"
 hkdf = "0.12.4"
-hmac = "0.12.1"
+hmac = "0.13.0"
 keepass = { version = "0.18.9", default-features = false, features = ["save_kdbx4"] }
 keepsake-core = { path = "crates/keepsake-core" }
 keepsake-protocol = { path = "crates/keepsake-protocol" }
