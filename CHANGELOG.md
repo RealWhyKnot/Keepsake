@@ -16,6 +16,7 @@
 ### Changed
 
 - Split server sharing and webdav modules (eab531e)
+- **deps-dev:** Bump the npm group with 2 updates (e478362)
 
 ### Fixed
 
