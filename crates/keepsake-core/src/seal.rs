@@ -10,9 +10,9 @@ pub(crate) const SEALED_KEY_BYTES: usize = NONCE_BYTES + KEY_BYTES + TAG_BYTES;
 
 pub(crate) fn seal(key: &[u8; KEY_BYTES], context: &[u8], plaintext: &[u8]) -> Vec<u8> {
     let nonce: [u8; NONCE_BYTES] = random_bytes();
-    let ciphertext = XChaCha20Poly1305::new(Key::from_slice(key))
+    let ciphertext = XChaCha20Poly1305::new(&Key::from(*key))
         .encrypt(
-            XNonce::from_slice(&nonce),
+            &XNonce::from(nonce),
             Payload {
                 msg: plaintext,
                 aad: context,
@@ -31,9 +31,10 @@ pub(crate) fn open(
     sealed: &[u8],
 ) -> Option<Zeroizing<Vec<u8>>> {
     let (nonce, ciphertext) = sealed.split_at_checked(NONCE_BYTES)?;
-    XChaCha20Poly1305::new(Key::from_slice(key))
+    let nonce = XNonce::try_from(nonce).ok()?;
+    XChaCha20Poly1305::new(&Key::from(*key))
         .decrypt(
-            XNonce::from_slice(nonce),
+            &nonce,
             Payload {
                 msg: ciphertext,
                 aad: context,

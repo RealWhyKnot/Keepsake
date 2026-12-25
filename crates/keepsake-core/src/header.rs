@@ -1,6 +1,6 @@
 use argon2::{Algorithm, Argon2, Params, Version};
 use hkdf::Hkdf;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use keepsake_protocol::wire::{
     KdfSettings, LEAST_KDF_MEMORY_KIB, LEAST_KDF_PASSES, VAULT_HEADER_SALT_BYTES, VaultHeader,
 };
@@ -145,7 +145,7 @@ pub fn verify_header(
         return Err(CoreError::TamperedHeader);
     }
     let auth_key = key.header_auth_key(vault_id);
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(auth_key.as_slice())
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(auth_key.as_slice())
         .expect("HMAC accepts a 32-byte key");
     mac.update(&header_auth_message(
         header.vault_id,
@@ -187,7 +187,7 @@ pub fn local_state_tag(
     cursor: u64,
 ) -> Blob {
     let state_key = key.local_state_key(vault_id);
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(state_key.as_slice())
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(state_key.as_slice())
         .expect("HMAC accepts a 32-byte key");
     mac.update(&local_state_message(
         vault_id, server, username, header_rev, cursor,
@@ -205,7 +205,7 @@ pub fn verify_local_state_tag(
     tag: &Blob,
 ) -> Result<(), CoreError> {
     let state_key = key.local_state_key(vault_id);
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(state_key.as_slice())
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(state_key.as_slice())
         .expect("HMAC accepts a 32-byte key");
     mac.update(&local_state_message(
         vault_id, server, username, header_rev, cursor,
@@ -226,7 +226,7 @@ fn wrap(
     let context = header_context(vault_id, rev, &kdf);
     let wrapped_key = Blob(seal(&wrapping_key, &context, key.as_bytes()));
     let auth_key = key.header_auth_key(vault_id);
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(auth_key.as_slice())
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(auth_key.as_slice())
         .expect("HMAC accepts a 32-byte key");
     mac.update(&header_auth_message(vault_id, rev, &kdf, &wrapped_key.0));
     let header_auth = Blob(mac.finalize().into_bytes().to_vec());

@@ -55,7 +55,7 @@ pub fn one_time_code(setup: &str, now_secs: u64) -> Result<OneTimeCode, CoreErro
 
 fn tag<Algorithm: Mac + KeyInit>(seed: &[u8], message: &[u8]) -> Zeroizing<Vec<u8>> {
     let mut mac =
-        <Algorithm as Mac>::new_from_slice(seed).expect("HMAC accepts a key of any length");
+        <Algorithm as KeyInit>::new_from_slice(seed).expect("HMAC accepts a key of any length");
     mac.update(message);
     Zeroizing::new(mac.finalize().into_bytes().to_vec())
 }

@@ -1,5 +1,5 @@
 use data_encoding::BASE32_NOPAD;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use keepsake_protocol::{framed, random_bytes};
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
@@ -117,7 +117,7 @@ pub(crate) fn normalized(password: &str) -> Zeroizing<String> {
 }
 
 pub(crate) fn sign_in_password(password: &str, secret_key: &SecretKey) -> Zeroizing<[u8; 32]> {
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret_key.as_bytes())
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(secret_key.as_bytes())
         .expect("HMAC accepts a key of any length");
     let message = Zeroizing::new(framed(
         "keepsake/v1/sign-in-password",

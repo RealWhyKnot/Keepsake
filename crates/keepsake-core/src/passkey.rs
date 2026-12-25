@@ -3,7 +3,7 @@ use keepsake_protocol::{Blob, random_bytes};
 use p256::SecretKey;
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey, EncodePublicKey, LineEnding};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -180,7 +180,7 @@ fn cbor_text(text: &str, out: &mut Vec<u8>) {
 }
 
 fn encode_ec2_p256_key(secret: &SecretKey) -> Result<Vec<u8>, CoreError> {
-    let point = secret.public_key().to_encoded_point(false);
+    let point = secret.public_key().to_sec1_point(false);
     let x = point
         .x()
         .ok_or_else(|| passkey_err("Couldn't read public key x coordinate."))?;

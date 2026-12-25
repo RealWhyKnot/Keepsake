@@ -1,6 +1,6 @@
 use argon2::{Algorithm, Argon2, Params, Version};
 use opaque_ke::errors::InternalError;
-use opaque_ke::generic_array::{ArrayLength, GenericArray};
+use opaque_ke::hybrid_array::{Array, ArraySize};
 use opaque_ke::ksf::Ksf;
 use opaque_ke::{CipherSuite, Ristretto255, TripleDh};
 use sha2::Sha512;
@@ -35,11 +35,11 @@ impl Default for SignInStretch {
 }
 
 impl Ksf for SignInStretch {
-    fn hash<Length: ArrayLength<u8>>(
+    fn hash<Length: ArraySize>(
         &self,
-        input: GenericArray<u8, Length>,
-    ) -> Result<GenericArray<u8, Length>, InternalError> {
-        let mut output = GenericArray::default();
+        input: Array<u8, Length>,
+    ) -> Result<Array<u8, Length>, InternalError> {
+        let mut output = Array::default();
         self.0
             .hash_password_into(&input, KSF_SALT, &mut output)
             .or(Err(InternalError::KsfError))?;

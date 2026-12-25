@@ -11,36 +11,36 @@ repository = "https://github.com/RealWhyKnot/Keepsake"
 publish = false
 
 [workspace.dependencies]
-anyhow = "1.0.104"
-argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "zeroize"] }
+anyhow = "1.0.105"
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "json", "query", "matched-path"] }
 base64 = "0.23.1"
-chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
-data-encoding = "2.9.0"
-ed25519-dalek = { version = "2.2.0", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+data-encoding = "2.11.1"
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc", "zeroize"] }
 getrandom = "0.4.4"
-hkdf = "0.12.4"
-hmac = "0.12.1"
+hkdf = "0.13.0"
+hmac = "0.13.0"
 keepass = { version = "0.18.9", default-features = false, features = ["save_kdbx4"] }
 keepsake-core = { path = "crates/keepsake-core" }
 keepsake-protocol = { path = "crates/keepsake-protocol" }
-opaque-ke = { version = "4.0.1", default-features = false, features = ["ristretto255"] }
-p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pkcs8", "pem", "arithmetic"] }
+opaque-ke = { version = "5.0.0-pre.0", default-features = false, features = ["ristretto255"] }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "pem", "arithmetic"] }
 parking_lot = "0.13.0"
-rand_core = "0.6.4"
+rand_core = "0.10.1"
 rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-sha1 = "0.10.6"
-sha2 = "0.10.9"
-thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
-unicode-normalization = "0.1"
-url = "2.5.8"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+unicode-normalization = "0.1.26"
+url = "2.5.9"
 wasm-bindgen = "=0.2.130"
-x25519-dalek = { version = "2.0.1", default-features = false, features = ["static_secrets", "zeroize"] }
+x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets", "zeroize"] }
 zeroize = { version = "1.9.2", features = ["derive"] }
 
 [workspace.lints.rust]
