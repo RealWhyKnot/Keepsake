@@ -2,3 +2,4 @@
 **/third_party/
 **/.yarn/
 package-lock.json
+**/packages.lock.json
