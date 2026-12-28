@@ -24,6 +24,7 @@
 - Require state tag and check formaction (bc9e954)
 - Reject revoked sessions cleanly (bb17eb8)
 - Expand shared suffix matching (66eb728)
+- Use public suffix list for matching (8899275)
 
 ---
 
