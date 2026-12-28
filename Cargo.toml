@@ -27,6 +27,7 @@ keepsake-protocol = { path = "crates/keepsake-protocol" }
 opaque-ke = { version = "5.0.0-pre.0", default-features = false, features = ["ristretto255"] }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "pem", "arithmetic"] }
 parking_lot = "0.13.0"
+psl = "2.1.284"
 rand_core = "0.10.1"
 rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
 serde = { version = "1.0.230", features = ["derive"] }
