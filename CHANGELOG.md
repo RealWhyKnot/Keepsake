@@ -12,6 +12,7 @@
 - Add encrypted shared vaults (430fcbb)
 - Add chunked encrypted attachments (04d22e8)
 - Add server password change and vault key rotation (9bcfb05)
+- Add support link in settings dialog (232c0f6)
 
 ### Changed
 
