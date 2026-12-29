@@ -435,6 +435,17 @@ export const openSettings = (state: VaultState, part: SettingsPart, changed: () 
     changeServerPassword(),
     replaceVaultKey(state, changed)
   );
+  const support = element(
+    "a",
+    {
+      class: "muted",
+      href: "https://whyknot.dev/supporters",
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: "After you support me on Patreon, you can choose to show your display name and tier on my sites.",
+    },
+    "Support"
+  );
   const helloSection = windowsHello();
   const dialog = showDialog(
     "Settings",
@@ -442,6 +453,6 @@ export const openSettings = (state: VaultState, part: SettingsPart, changed: () 
     account,
     devices(),
     files,
-    signOut
+    element("div", { class: "actions" }, signOut, support)
   );
 };
